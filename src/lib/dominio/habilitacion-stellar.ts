@@ -2,7 +2,7 @@
 import { TransactionBuilder, Asset } from "@stellar/stellar-sdk";
 import { ASSET_CODE, NETWORK_PASSPHRASE, getServer } from "@/lib/stellar/sello";
 
-export type TipoTx = "trustline" | "configurar" | "emision";
+export type TipoTx = "trustline" | "configurar" | "emision" | "revocacion";
 
 /** Verifica fuente y operaciones exactas del XDR firmado antes de enviarlo. Lanza Error si no cumple. */
 export function validarXdrFirmado(
@@ -31,6 +31,16 @@ export function validarXdrFirmado(
     if (!(op.line instanceof Asset) || !mismo(op.line)) throw falla();
   } else if (tipo === "configurar") {
     if (ops.length !== 1 || ops[0].type !== "setOptions") throw falla();
+  } else if (tipo === "revocacion") {
+    // [clawback]? + setTrustLineFlags(deauthorize); el clawback solo existe si el grupo tiene saldo.
+    if (ops.length < 1 || ops.length > 2) throw falla();
+    const flag = ops[ops.length - 1];
+    if (flag.type !== "setTrustLineFlags") throw falla();
+    if (flag.trustor !== o.grupoWallet || !mismo(flag.asset) || flag.flags.authorized !== false) throw falla();
+    if (ops.length === 2) {
+      const c = ops[0];
+      if (c.type !== "clawback" || c.from !== o.grupoWallet || !mismo(c.asset)) throw falla();
+    }
   } else {
     if (ops.length !== 2 || ops[0].type !== "setTrustLineFlags" || ops[1].type !== "payment") throw falla();
     const [a, b] = ops;

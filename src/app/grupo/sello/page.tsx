@@ -97,7 +97,7 @@ async function Contenido() {
       )}
       {estado === "listo" && trustline && <p className="mt-6 text-slate-600">Sello activado. Esperando la aprobación de RS.</p>}
       {estado === "habilitado" && trustline && !error && <p className="mt-6 text-slate-600">Tu sello aún no figura vigente en la red. Contacta a RS.</p>}
-      {estado === "revocado" && <p className="mt-6 text-red-700">Tu sello fue revocado.</p>}
+      {estado === "revocado" && <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 font-semibold text-red-700">Sello revocado. Tu organización no puede crear campañas nuevas.</p>}
     </Marco>
   );
 }

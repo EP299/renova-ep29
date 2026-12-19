@@ -104,3 +104,40 @@ export async function registrarEmision(
     throw e;
   }
 }
+
+/**
+ * Registra la revocación del sello en una sola transacción. Idempotente: si el grupo ya está
+ * 'revocado' no duplica nada y devuelve { revocado: false }. Solo acepta grupos 'habilitado'.
+ * Abre su propia transacción: pasar un cliente dedicado.
+ */
+export async function registrarRevocacion(
+  ex: Ejecutor,
+  p: { grupoId: string; revocadoPor: string; motivo: string; txHash: string },
+): Promise<{ revocado: boolean }> {
+  await ex.query("BEGIN");
+  try {
+    const g = await ex.query("SELECT estado_habilitacion FROM grupo WHERE id = $1 FOR UPDATE", [p.grupoId]);
+    const estado = g.rows[0]?.estado_habilitacion as string | undefined;
+    if (!estado) throw new Error("El grupo no existe.");
+    if (estado === "revocado") {
+      await ex.query("COMMIT");
+      return { revocado: false };
+    }
+    if (estado !== "habilitado") throw new Error("Solo se puede revocar el sello de un grupo 'habilitado'.");
+    await ex.query("UPDATE grupo SET estado_habilitacion = 'revocado' WHERE id = $1", [p.grupoId]);
+    await ex.query("UPDATE sello SET estado = 'revocado', revocacion_tx_hash = $2 WHERE grupo_id = $1", [p.grupoId, p.txHash]);
+    await ex.query(
+      "INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, $2, 'grupo', $3)",
+      [p.revocadoPor, `revocar_sello:${p.motivo.slice(0, 100)}`, p.grupoId],
+    );
+    await ex.query("COMMIT");
+    return { revocado: true };
+  } catch (e) {
+    try {
+      await ex.query("ROLLBACK");
+    } catch {
+      // no ocultar el error original
+    }
+    throw e;
+  }
+}

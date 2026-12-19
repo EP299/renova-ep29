@@ -1,7 +1,7 @@
 // Prueba de la lógica de BD de habilitación con PGlite (la parte Stellar está en test-stellar.mjs).
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, upsertUsuario } from "./lib/db.mjs";
-import { registrarEmision, grupoDeUsuario, selloPublicoPorWallet } from "../src/lib/dominio/habilitacion.ts";
+import { registrarEmision, registrarRevocacion,grupoDeUsuario, selloPublicoPorWallet } from "../src/lib/dominio/habilitacion.ts";
 
 const pg = new PGlite();
 const ex = {
@@ -67,6 +67,29 @@ await check("grupo inexistente falla", async () => {
   let err = null;
   try { await registrarEmision(ex, { grupoId: "00000000-0000-0000-0000-000000000000", aprobadoPor: rs, emisor: W("A"), txHash: "x" }); } catch (e) { err = e; }
   ok(err, "debía fallar");
+});
+
+await check("revocación: rechaza grupo no habilitado", async () => {
+  let err = null;
+  try { await registrarRevocacion(ex, { grupoId: g2, revocadoPor: rs, motivo: "incumplimiento", txHash: "r0" }); } catch (e) { err = e; }
+  ok(err, "debía fallar");
+  ok((await ex.query("SELECT estado_habilitacion FROM grupo WHERE id=$1", [g2])).rows[0].estado_habilitacion === "en_formacion", "estado cambió");
+});
+await check("revocación cambia estado, guarda hash y audita (motivo recortado a 100)", async () => {
+  const motivo = "x".repeat(150);
+  const r = await registrarRevocacion(ex, { grupoId: g1, revocadoPor: rs, motivo, txHash: "r1" });
+  ok(r.revocado === true, "revocado");
+  ok((await ex.query("SELECT estado_habilitacion FROM grupo WHERE id=$1", [g1])).rows[0].estado_habilitacion === "revocado", "grupo");
+  const s = (await ex.query("SELECT estado, revocacion_tx_hash, tx_hash FROM sello WHERE grupo_id=$1", [g1])).rows[0];
+  ok(s.estado === "revocado" && s.revocacion_tx_hash === "r1" && s.tx_hash === "h1", "sello");
+  const a = (await ex.query("SELECT accion, entidad, usuario_id FROM auditoria WHERE entidad_id=$1 AND accion LIKE 'revocar_sello:%'", [g1])).rows;
+  ok(a.length === 1 && a[0].accion === "revocar_sello:" + "x".repeat(100) && a[0].entidad === "grupo" && a[0].usuario_id === rs, "auditoría");
+});
+await check("revocación idempotente", async () => {
+  const r = await registrarRevocacion(ex, { grupoId: g1, revocadoPor: rs, motivo: "otra vez", txHash: "r-otro" });
+  ok(r.revocado === false, "no debía revocar");
+  ok((await ex.query("SELECT revocacion_tx_hash FROM sello WHERE grupo_id=$1", [g1])).rows[0].revocacion_tx_hash === "r1", "hash cambió");
+  ok(Number((await ex.query("SELECT count(*)::int AS n FROM auditoria WHERE entidad_id=$1 AND accion LIKE 'revocar_sello:%'", [g1])).rows[0].n) === 1, "auditoría duplicada");
 });
 
 console.log(fallos ? `${fallos} fallos` : "Todo bien");

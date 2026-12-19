@@ -33,6 +33,11 @@ const estado = async (id) => (await pg.query("SELECT estado FROM campana WHERE i
 let id;
 await check("crear borrador", async () => { id = await crearBorrador(client, g.id, OK, u.id); if ((await estado(id)) !== "borrador") throw new Error("estado"); });
 await rechaza("grupo no habilitado no crea", () => crearBorrador(client, g3.id, OK, u3.id), /habilitada/);
+await rechaza("grupo con sello revocado no crea campañas nuevas", async () => {
+  await pg.query("UPDATE grupo SET estado_habilitacion='revocado' WHERE id=$1", [g.id]);
+  try { await crearBorrador(client, g.id, OK, u.id); }
+  finally { await pg.query("UPDATE grupo SET estado_habilitacion='habilitado' WHERE id=$1", [g.id]); }
+}, /revocado/);
 await check("editar borrador reemplaza hitos", async () => {
   await actualizarCampana(client, id, { ...OK, hitos: [{ descripcion: "x", monto: 1000000 }] });
   const n = (await pg.query("SELECT count(*)::int n FROM hito WHERE campana_id=$1", [id])).rows[0].n;

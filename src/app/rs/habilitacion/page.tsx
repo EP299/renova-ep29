@@ -5,6 +5,7 @@ import { listarGruposHabilitacion } from "@/lib/dominio/habilitacion";
 import { tieneTrustline } from "@/lib/dominio/habilitacion-stellar";
 import { getIssuer } from "@/lib/stellar/sello";
 import AprobarGrupo from "@/components/habilitacion/AprobarGrupo";
+import RevocarSello from "@/components/habilitacion/RevocarSello";
 
 function Marco({ children }: { children: React.ReactNode }) {
   return <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">{children}</main>;
@@ -47,6 +48,11 @@ async function Contenido() {
             {g.estado_habilitacion === "listo" && (
               <div className="mt-4">
                 {trust ? <AprobarGrupo grupoId={g.id} /> : <p className="text-sm text-amber-700">El grupo aún no activó su sello.</p>}
+              </div>
+            )}
+            {g.estado_habilitacion === "habilitado" && (
+              <div className="mt-4">
+                <RevocarSello grupoId={g.id} nombre={g.nombre_organizacion} />
               </div>
             )}
           </li>

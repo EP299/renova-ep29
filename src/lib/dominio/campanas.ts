@@ -117,6 +117,8 @@ async function reemplazarHijos(db: Ejecutor, campanaId: string, i: CampanaInput)
 export async function crearBorrador(db: Ejecutor, grupoId: string, input: CampanaInput, usuarioId: string): Promise<string> {
   const g = await db.query("SELECT estado_habilitacion FROM grupo WHERE id = $1", [grupoId]);
   if (!g.rows[0]) throw new ErrorDominio("Grupo no encontrado.");
+  if (g.rows[0].estado_habilitacion === "revocado")
+    throw new ErrorDominio("El Sello Renova de tu organización fue revocado; no está habilitada para crear campañas nuevas.");
   if (!grupoPuedeCrearCampanas(g.rows[0].estado_habilitacion))
     throw new ErrorDominio("Tu organización aún no está habilitada. Completa los cursos y espera la aprobación de Renova para crear campañas.");
   const i = normalizar(input);
