@@ -1,0 +1,101 @@
+import { PGlite } from "@electric-sql/pglite";
+import { migrate } from "./lib/db.mjs";
+import { puedeAportar, registrarAporte, montoFondeado, metaUsdc } from "../src/lib/dominio/donaciones.ts";
+import { puedeDonar } from "../src/lib/dominio/donadores.ts";
+import { montoFondeado as fondeadoCop } from "../src/lib/dominio/campanas.ts";
+
+const pg = new PGlite();
+const client = {
+  async query(sql, params) {
+    if (params && params.length) return pg.query(sql, params);
+    const res = await pg.exec(sql);
+    return res[res.length - 1] ?? { rows: [] };
+  },
+};
+await migrate(client);
+const ins = async (sql, p) => (await pg.query(sql, p)).rows[0];
+const res = [];
+async function check(n, fn) { try { await fn(); res.push([true, n]); } catch (e) { res.push([false, `${n} -> ${e.message}`]); } }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: esperado ${b}, obtenido ${a}`); };
+async function rechaza(n, fn, re) {
+  await check(n, async () => {
+    try { await fn(); } catch (e) { if (re && !re.test(e.message)) throw new Error(`mensaje inesperado: ${e.message}`); return; }
+    throw new Error("debía fallar");
+  });
+}
+
+const ug = await ins("INSERT INTO usuario (wallet, rol, nombre) VALUES ('GG1','grupo','G') RETURNING id", []);
+const g = await ins("INSERT INTO grupo (usuario_id, nombre_organizacion, estado_habilitacion) VALUES ($1,'Org','habilitado') RETURNING id", [ug.id]);
+const ud = await ins("INSERT INTO usuario (wallet, rol, nombre) VALUES ('GD1','donador','D1') RETURNING id", []);
+const d1 = await ins("INSERT INTO donador (usuario_id, nombre_o_razon_social, estado_verificacion) VALUES ($1,'D1','verificado') RETURNING id", [ud.id]);
+const ud2 = await ins("INSERT INTO usuario (wallet, rol, nombre) VALUES ('GD2','donador','D2') RETURNING id", []);
+const d2 = await ins("INSERT INTO donador (usuario_id, nombre_o_razon_social, estado_verificacion) VALUES ($1,'D2','pendiente') RETURNING id", [ud2.id]);
+
+// Meta: hitos 100000 + 300000 COP a tasa 4000 => 25 + 75 = 100 USDC.
+async function campana(estado = "publicada", plazoDias = 30) {
+  const c = await ins(
+    `INSERT INTO campana (grupo_id, titulo, meta, presupuesto, estado, plazo_financiacion, tasa_cop_usdc)
+     VALUES ($1,'C',10,400000,$2, now() + ($3 || ' days')::interval, 4000) RETURNING id`, [g.id, estado, String(plazoDias)]);
+  await pg.query("INSERT INTO hito (campana_id, orden, descripcion, monto) VALUES ($1,1,'a',100000),($1,2,'b',300000)", [c.id]);
+  return c.id;
+}
+const estadoDe = async (id) => (await pg.query("SELECT estado FROM campana WHERE id=$1", [id])).rows[0].estado;
+const nAportes = async (id) => (await pg.query("SELECT count(*)::int n FROM aporte WHERE campana_id=$1", [id])).rows[0].n;
+
+const c1 = await campana();
+await check("meta en USDC = suma de hitos convertidos", async () => eq(await metaUsdc(client, c1), 100, "meta"));
+await check("registrar aporte confirmado no activa la campaña", async () => {
+  const a = await registrarAporte(client, { campanaId: c1, donadorId: d1.id, monto: 40, txHash: "H1", anonimo: true });
+  eq(a.repetido, false, "repetido"); eq(a.metaAlcanzada, false, "meta");
+  eq(await montoFondeado(client, c1), 40, "fondeado"); eq(await estadoDe(c1), "publicada", "estado");
+  eq((await pg.query("SELECT anonimo FROM aporte WHERE tx_hash='H1'")).rows[0].anonimo, true, "anonimo");
+});
+await check("monto fondeado en COP equivalente (campanas.ts)", async () => eq(await fondeadoCop(client, c1), 160000, "cop"));
+await check("registrarAporte idempotente por tx_hash", async () => {
+  const a = await registrarAporte(client, { campanaId: c1, donadorId: d1.id, monto: 40, txHash: "H1", anonimo: true });
+  eq(a.repetido, true, "repetido"); eq(await nAportes(c1), 1, "filas"); eq(await montoFondeado(client, c1), 40, "fondeado");
+});
+await rechaza("mismo hash en otro donador se rechaza", () => registrarAporte(client, { campanaId: c1, donadorId: d2.id, monto: 40, txHash: "H1", anonimo: false }), /otro aporte/);
+await check("un aporte fallido previo se puede reintentar sin duplicar", async () => {
+  await pg.query("INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash, estado) VALUES ($1,$2,10,'HF','fallido')", [c1, d1.id]);
+  eq(await montoFondeado(client, c1), 40, "fallido no cuenta");
+  await registrarAporte(client, { campanaId: c1, donadorId: d1.id, monto: 10, txHash: "HF", anonimo: false });
+  eq(await nAportes(c1), 2, "filas"); eq(await montoFondeado(client, c1), 50, "fondeado");
+});
+await check("monto mayor al restante se rechaza", async () => {
+  const r = await puedeAportar(client, c1, 50.0000001);
+  eq(r.ok, false, "ok"); if (!/falta/.test(r.error)) throw new Error(r.error);
+  eq((await puedeAportar(client, c1, 50)).ok, true, "exacto permitido");
+});
+await check("monto cero, negativo, NaN o con más de 7 decimales se rechaza", async () => {
+  for (const m of [0, -1, NaN, "5", 1.12345678]) eq((await puedeAportar(client, c1, m)).ok, false, `monto ${m}`);
+});
+await check("transición a en_ejecucion exactamente al alcanzar la meta", async () => {
+  const a = await registrarAporte(client, { campanaId: c1, donadorId: d1.id, monto: 49.9999999, txHash: "H2", anonimo: false });
+  eq(a.metaAlcanzada, false, "aún no"); eq(await estadoDe(c1), "publicada", "estado previo");
+  const b = await registrarAporte(client, { campanaId: c1, donadorId: d1.id, monto: 0.0000001, txHash: "H3", anonimo: false });
+  eq(b.metaAlcanzada, true, "meta"); eq(await estadoDe(c1), "en_ejecucion", "estado");
+  const h = (await pg.query("SELECT usuario_id FROM historial_estado WHERE campana_id=$1 AND estado_nuevo='en_ejecucion'", [c1])).rows;
+  eq(h.length, 1, "historial"); eq(h[0].usuario_id, null, "usuario del sistema");
+});
+await check("reintentar el aporte que cerró la meta no duplica el historial", async () => {
+  await registrarAporte(client, { campanaId: c1, donadorId: d1.id, monto: 0.0000001, txHash: "H3", anonimo: false });
+  eq((await pg.query("SELECT count(*)::int n FROM historial_estado WHERE campana_id=$1 AND estado_nuevo='en_ejecucion'", [c1])).rows[0].n, 1, "historial");
+});
+await check("campaña en_ejecucion ya no admite aportes", async () => eq((await puedeAportar(client, c1, 1)).ok, false, "ok"));
+await check("campaña no publicada se rechaza", async () => {
+  const c = await campana("aprobada");
+  const r = await puedeAportar(client, c, 1); eq(r.ok, false, "ok");
+});
+await check("plazo vencido se rechaza", async () => {
+  const c = await campana("publicada", -1);
+  const r = await puedeAportar(client, c, 1); eq(r.ok, false, "ok"); if (!/plazo/.test(r.error)) throw new Error(r.error);
+});
+await check("donador no verificado no puede donar (puedeDonar)", async () => {
+  eq(await puedeDonar(client, ud2.id), false, "pendiente"); eq(await puedeDonar(client, ud.id), true, "verificado");
+});
+
+for (const [ok, n] of res) console.log(`${ok ? "OK  " : "FALLA"} ${n}`);
+const fallas = res.filter(([ok]) => !ok).length;
+console.log(`${res.length - fallas}/${res.length} pruebas pasaron`);
+process.exit(fallas ? 1 : 0);

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth/session";
 import { montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
 import { cop } from "@/app/grupo/campanas/comun";
 
@@ -23,6 +24,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const ent = (await db().query("SELECT descripcion FROM entregable WHERE campana_id=$1 ORDER BY id", [id])).rows;
   const hit = (await db().query("SELECT orden, descripcion, monto FROM hito WHERE campana_id=$1 ORDER BY orden", [id])).rows;
   const fondeado = await montoFondeado(db() as unknown as Ejecutor, id);
+  const sesion = await getSession();
   const pct = Math.min(100, Math.round((fondeado / Number(c.presupuesto)) * 100));
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
@@ -49,8 +51,9 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <ul className="list-disc pl-5 text-sm">{ent.map((e, i) => <li key={i}>{e.descripcion}</li>)}</ul>
       <h2 className="mt-6 text-lg font-semibold">Hitos</h2>
       <ol className="list-decimal pl-5 text-sm">{hit.map((h) => <li key={h.orden}>{h.descripcion}: {cop(h.monto)}</li>)}</ol>
-      {/* TODO: enlazar a /donador/donar/[id] cuando exista esa página. */}
-      <button type="button" disabled className="mt-8 cursor-not-allowed rounded-lg bg-slate-300 px-5 py-2.5 font-medium text-slate-600">Próximamente</button>
+      {c.estado === "publicada" && (
+        <Link href={sesion ? `/donador/donar/${c.id}` : "/ingresar"} className="mt-8 inline-block rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800">Donar</Link>
+      )}
     </main>
   );
 }
