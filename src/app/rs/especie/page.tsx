@@ -2,14 +2,25 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { ETIQUETA_ESPECIE, listarEspecie } from "@/lib/dominio/especie";
+import { ETIQUETA_ESPECIE, evidenciaRecepcion, listarEspecie, movimientos } from "@/lib/dominio/especie";
+import { urlLectura } from "@/lib/storage";
+import LineaTiempo from "@/components/especie/LineaTiempo";
+import AccionEspecie from "@/components/especie/AccionEspecie";
 import ValidarEspecie from "./AccionesRS";
 
 async function Contenido() {
   await connection();
   await requireRole("rs");
   const nuevas = await listarEspecie(db(), { estados: ["registrada"] });
-  const resto = (await listarEspecie(db())).filter((d) => d.estado !== "registrada");
+  const todas = await listarEspecie(db());
+  const porAceptar = todas.filter((d) => d.estado === "en_transito" && d.recepcionConfirmada);
+  const urls = new Map<string, string>();
+  for (const d of porAceptar) {
+    const ev = await evidenciaRecepcion(db(), d.id);
+    if (ev) { try { urls.set(d.id, await urlLectura(ev.key)); } catch { /* almacenamiento no disponible */ } }
+  }
+  const tiempos = new Map(await Promise.all(todas.filter((d) => d.estado !== "registrada").map(async (d) => [d.id, await movimientos(db(), d.id, { conDetalle: true })] as const)));
+  const resto = todas.filter((d) => d.estado !== "registrada" && !porAceptar.includes(d));
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <h1 className="text-3xl font-bold">Donaciones en especie</h1>
@@ -26,6 +37,22 @@ async function Contenido() {
           </li>
         ))}
       </ul>
+      <h2 className="mt-10 text-xl font-semibold">Entregas por aceptar ({porAceptar.length})</h2>
+      {porAceptar.length === 0 && <p className="mt-2 text-slate-600">No hay recepciones por revisar.</p>}
+      <ul className="mt-4 space-y-4">
+        {porAceptar.map((d) => (
+          <li key={d.id} className="rounded-xl border border-slate-200 p-5">
+            <p className="font-semibold">{d.descripcion}</p>
+            <p className="text-sm text-slate-600">{d.campanaTitulo} · {d.donador} · {d.municipio ?? "—"}</p>
+            {urls.get(d.id) ? <a href={urls.get(d.id)} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 underline">Ver la evidencia (revisa que no haya rostros de menores ni datos personales)</a> : <p className="text-sm text-slate-500">La evidencia no está disponible ahora.</p>}
+            <LineaTiempo movimientos={tiempos.get(d.id) ?? []} />
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <AccionEspecie id={d.id} estado="entregada" etiqueta="Aceptar entrega" />
+              <AccionEspecie id={d.id} ruta={`/api/especie/${d.id}/devolver`} etiqueta="Devolver al grupo" campos={["motivo"]} variante="peligro" />
+            </div>
+          </li>
+        ))}
+      </ul>
       {resto.length > 0 && (
         <>
           <h2 className="mt-10 text-xl font-semibold">Historial</h2>
@@ -35,6 +62,7 @@ async function Contenido() {
                 <span className="font-medium">{d.descripcion}</span> · {d.campanaTitulo} · <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{ETIQUETA_ESPECIE[d.estado]}</span>
                 {d.valorValidado != null && <> · {d.valorValidado.toLocaleString("es-CO")} COP</>}
                 {d.motivo && <> · {d.motivo}</>}
+                <LineaTiempo movimientos={tiempos.get(d.id) ?? []} />
               </li>
             ))}
           </ul>
