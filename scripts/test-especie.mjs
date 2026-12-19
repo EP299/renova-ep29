@@ -1,0 +1,158 @@
+import { PGlite } from "@electric-sql/pglite";
+import { migrate, seed } from "./lib/db.mjs";
+import {
+  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, donacionEspecie, donacionesDelDonador, movimientos, ErrorEspecie,
+} from "../src/lib/dominio/especie.ts";
+import { transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
+
+const db = new PGlite();
+const client = {
+  async query(sql, params) {
+    if (params && params.length) return db.query(sql, params);
+    const res = await db.exec(sql);
+    return res[res.length - 1] ?? { rows: [] };
+  },
+};
+const ENV = {
+  SEED_ADMIN_WALLET: "GTESTADMINAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  SEED_RS_WALLET: "GTESTRSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  SEED_GRUPO_WALLET: "GTESTGRUPOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+};
+const resultados = [];
+async function check(nombre, fn) {
+  try { await fn(); resultados.push([true, nombre]); } catch (e) { resultados.push([false, `${nombre} -> ${e.message}`]); }
+}
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: esperado ${b}, obtenido ${a}`); };
+const falla = async (fn, re, m) => {
+  try { await fn(); } catch (e) {
+    if (!(e instanceof ErrorEspecie)) throw new Error(`${m}: error inesperado ${e.message}`);
+    if (re && !re.test(e.message)) throw new Error(`${m}: mensaje "${e.message}"`);
+    return;
+  }
+  throw new Error(`${m}: debía fallar`);
+};
+
+await migrate(client);
+await seed(client, { demo: true, env: ENV, warn: () => {} });
+const rsU = (await db.query("SELECT id FROM usuario WHERE rol = 'admin'")).rows[0].id;
+const grupo = (await db.query("SELECT g.id, g.usuario_id FROM grupo g LIMIT 1")).rows[0];
+const otroGrupoU = (await db.query("INSERT INTO usuario (rol, wallet, nombre) VALUES ('grupo','GOTROGRUPOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','Otro') RETURNING id")).rows[0].id;
+const donante = async (wallet, nombre, est) => {
+  const u = (await db.query("INSERT INTO usuario (rol, wallet, nombre) VALUES ('donador', $1, $2) RETURNING id", [wallet, nombre])).rows[0].id;
+  const d = (await db.query("INSERT INTO donador (usuario_id, nombre_o_razon_social, estado_verificacion) VALUES ($1,$2,$3) RETURNING id", [u, nombre, est])).rows[0].id;
+  return { u, d };
+};
+const D1 = await donante("GDONANTEUNOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "Donante Uno", "verificado");
+const D2 = await donante("GDONANTEDOSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "Donante Dos", "pendiente");
+const D3 = await donante("GDONANTETRESAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "Donante Tres", "verificado");
+const camp = async (estado, titulo) => (await db.query(
+  "INSERT INTO campana (grupo_id, titulo, meta, presupuesto, estado, tasa_cop_usdc) VALUES ($1,$2,1000000,1000000,$3,4000) RETURNING id", [grupo.id, titulo, estado])).rows[0].id;
+const C = await camp("publicada", "Pública");
+const Cborrador = await camp("borrador", "Borrador");
+const Cotra = await camp("publicada", "Otra");
+const entregableOtra = (await db.query("INSERT INTO entregable (campana_id, descripcion) VALUES ($1,'x') RETURNING id", [Cotra])).rows[0].id;
+const entregable = (await db.query("INSERT INTO entregable (campana_id, descripcion) VALUES ($1,'Tambores') RETURNING id", [C])).rows[0].id;
+
+const base = { campanaId: C, descripcion: "12 tambores de madera", categoria: "Instrumentos", cantidad: 12, valorEstimado: 600000, municipio: "Barranquilla", municipioCodigo: "08001" };
+const A = { usuarioId: D1.u, rol: "donador" }, RS = { usuarioId: rsU, rol: "rs" }, G = { usuarioId: grupo.usuario_id, rol: "grupo" };
+const HASH = "a".repeat(64);
+let id;
+
+await check("registro: donador verificado crea donación 'registrada' con movimiento y auditoría", async () => {
+  id = await registrarDonacionEspecie(client, D1.u, { ...base, entregableId: entregable });
+  const d = await donacionEspecie(client, id);
+  eq(d.estado, "registrada", "estado"); eq(d.valorEstimado, 600000, "valor"); eq(d.cantidad, 12, "cantidad"); eq(d.municipio, "Barranquilla", "municipio");
+  eq((await movimientos(client, id)).length, 1, "movimientos");
+  eq((await db.query("SELECT count(*)::int n FROM auditoria WHERE accion='especie:registrada' AND entidad_id=$1", [id])).rows[0].n, 1, "auditoría");
+});
+await check("registro: rechaza donador no verificado, campaña no publicada y datos inválidos", async () => {
+  await falla(() => registrarDonacionEspecie(client, D2.u, base), /verificaci/, "pendiente");
+  await falla(() => registrarDonacionEspecie(client, rsU, base), /donador/, "no es donador");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, campanaId: Cborrador }), /no recibe/, "borrador");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, valorEstimado: 0 }), /valor/, "valor 0");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, descripcion: "ab" }), /descripci/, "descripción corta");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, municipio: "" }), /municipio/, "sin municipio");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, municipioCodigo: "8001" }), /5 d/, "código inválido");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, entregableId: entregableOtra }), /entregable/, "entregable ajeno");
+  await falla(() => registrarDonacionEspecie(client, D1.u, { ...base, cantidad: -1 }), /cantidad/, "cantidad negativa");
+});
+await check("orden: no se pueden saltar pasos", async () => {
+  await falla(() => avanzarDonacion(client, id, "entregada", RS), /No se puede pasar/, "registrada→entregada");
+  await falla(() => avanzarDonacion(client, id, "en_transito", RS, { zona: "x" }), /No se puede pasar/, "registrada→en_transito");
+  await falla(() => avanzarDonacion(client, id, "en_uso", G), /No se puede pasar/, "registrada→en_uso");
+});
+await check("validar: solo RS; el donador y el grupo no", async () => {
+  await falla(() => avanzarDonacion(client, id, "validada", A), /Solo RS/, "donador");
+  await falla(() => avanzarDonacion(client, id, "validada", G), /Solo RS/, "grupo");
+});
+await check("validar: RS conserva o ajusta el valor", async () => {
+  await avanzarDonacion(client, id, "validada", RS, { valorValidado: 550000 });
+  const d = await donacionEspecie(client, id);
+  eq(d.estado, "validada", "estado"); eq(d.valorValidado, 550000, "ajustado"); eq(d.valorEstimado, 600000, "el estimado no cambia");
+  const id2 = await registrarDonacionEspecie(client, D1.u, base);
+  await avanzarDonacion(client, id2, "validada", RS);
+  eq((await donacionEspecie(client, id2)).valorValidado, 600000, "por defecto = estimado");
+});
+await check("rechazar: exige motivo y queda final", async () => {
+  const r = await registrarDonacionEspecie(client, D1.u, base);
+  await falla(() => avanzarDonacion(client, r, "rechazada", RS), /motivo/, "sin motivo");
+  await falla(() => avanzarDonacion(client, r, "rechazada", A, { motivo: "no me gusta" }), /Solo RS/, "donador");
+  await avanzarDonacion(client, r, "rechazada", RS, { motivo: "No cumple con lo solicitado" });
+  eq((await donacionEspecie(client, r)).estado, "rechazada", "estado");
+  eq((await donacionEspecie(client, r)).motivo, "No cumple con lo solicitado", "motivo");
+  await falla(() => avanzarDonacion(client, r, "validada", RS), /No se puede pasar/, "final");
+});
+await check("tránsito: dueño o RS, con zona; otro donador no", async () => {
+  await falla(() => avanzarDonacion(client, id, "en_transito", { usuarioId: D3.u, rol: "donador" }, { zona: "Soledad" }), /Solo el donador/, "otro donador");
+  await falla(() => avanzarDonacion(client, id, "en_transito", A), /zona/, "sin zona");
+  await avanzarDonacion(client, id, "en_transito", A, { zona: "Soledad", detalle: "Bodega de la calle 1 #2-3" });
+  eq((await donacionEspecie(client, id)).estado, "en_transito", "estado");
+});
+await check("entrega: exige confirmación del grupo con evidencia; solo el grupo dueño; RS acepta", async () => {
+  await falla(() => avanzarDonacion(client, id, "entregada", RS), /confirmar la recepci/, "sin confirmar");
+  await falla(() => confirmarRecepcion(client, id, otroGrupoU, HASH, "k"), /Solo el grupo receptor/, "otro grupo");
+  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, "xyz", "k"), /SHA-256/, "hash inválido");
+  await confirmarRecepcion(client, id, grupo.usuario_id, HASH.toUpperCase(), "evidencias/especie/x.jpg", "Barranquilla");
+  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, HASH, "k"), /ya fue confirmada/, "doble confirmación");
+  await falla(() => avanzarDonacion(client, id, "entregada", G), /Solo RS/, "el grupo no acepta");
+  await avanzarDonacion(client, id, "entregada", RS);
+  eq((await donacionEspecie(client, id)).estado, "entregada", "estado");
+  eq((await donacionEspecie(client, id)).recepcionConfirmada, true, "confirmada");
+});
+await check("uso: solo el grupo receptor; luego es final", async () => {
+  await falla(() => avanzarDonacion(client, id, "en_uso", { usuarioId: otroGrupoU, rol: "grupo" }), /Solo el grupo receptor/, "otro grupo");
+  await avanzarDonacion(client, id, "en_uso", G);
+  eq((await donacionEspecie(client, id)).estado, "en_uso", "estado");
+  await falla(() => avanzarDonacion(client, id, "cancelada", RS, { motivo: "ya no sirve" }), /No se puede pasar/, "final");
+});
+await check("cancelar: dueño o RS con motivo, solo antes de entregar", async () => {
+  const c = await registrarDonacionEspecie(client, D1.u, base);
+  await falla(() => avanzarDonacion(client, c, "cancelada", A), /motivo/, "sin motivo");
+  await falla(() => avanzarDonacion(client, c, "cancelada", { usuarioId: D3.u, rol: "donador" }, { motivo: "no es mía" }), /Solo el donador/, "ajeno");
+  await avanzarDonacion(client, c, "cancelada", A, { motivo: "Ya no puedo donarlo" });
+  eq((await donacionEspecie(client, c)).estado, "cancelada", "estado");
+});
+await check("custodia: movimientos en orden, sin exponer el detalle privado", async () => {
+  const m = await movimientos(client, id);
+  eq(m.map((x) => x.estado).join(","), "registrada,validada,en_transito,en_transito,entregada,en_uso", "secuencia");
+  const json = JSON.stringify(m);
+  if (json.includes("Bodega") || json.includes("detalle")) throw new Error("expone el detalle privado");
+  const priv = (await db.query("SELECT detalle_privado FROM movimiento_custodia WHERE donacion_id=$1 AND detalle_privado IS NOT NULL", [id])).rows;
+  eq(priv.length, 1, "el detalle queda guardado en la base");
+  eq(m[3].evidenciaSha256, HASH, "hash en minúsculas");
+});
+await check("el donador ve solo las suyas", async () => {
+  const mias = await donacionesDelDonador(client, D1.u);
+  if (mias.length < 4) throw new Error(`pocas: ${mias.length}`);
+  eq((await donacionesDelDonador(client, D3.u)).length, 0, "D3 sin donaciones");
+});
+await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
+  const t = await transparenciaCampana(client, C);
+  eq(t.recibido, 0, "recibido");
+});
+
+const fallos = resultados.filter(([ok]) => !ok);
+for (const [ok, n] of resultados) console.log(`${ok ? "OK  " : "FAIL"} ${n}`);
+console.log(`\n${resultados.length - fallos.length}/${resultados.length} pruebas pasan`);
+await db.close();
+process.exit(fallos.length ? 1 : 0);

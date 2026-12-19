@@ -1,0 +1,277 @@
+// Donaciones en especie con custodia (issue #45; SRS v0.5 sección 3.10, propuesto).
+// Funciones sobre un ejecutor {query}. El valor en especie es informativo: nunca se suma a los USDC ni libera fondos.
+// Sin imports en runtime de otros módulos de dominio (los scripts de prueba corren con Node).
+type Consulta = { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
+export type Ejecutor = Consulta & {
+  connect?: () => Promise<Consulta & { release: () => void }>;
+};
+
+export class ErrorEspecie extends Error {}
+
+export type EstadoEspecie = "registrada" | "rechazada" | "validada" | "en_transito" | "entregada" | "en_uso" | "cancelada";
+export type RolActor = "donador" | "grupo" | "rs" | "admin";
+export type Actor = { usuarioId: string; rol: RolActor };
+
+export const ETIQUETA_ESPECIE: Record<EstadoEspecie, string> = {
+  registrada: "Registrada",
+  rechazada: "Rechazada",
+  validada: "Validada (con el donador)",
+  en_transito: "En tránsito",
+  entregada: "Entregada (en poder del grupo)",
+  en_uso: "En uso",
+  cancelada: "Cancelada",
+};
+
+/** Transiciones permitidas, solo en este orden (RF-53). */
+export const TRANSICIONES: Record<EstadoEspecie, EstadoEspecie[]> = {
+  registrada: ["validada", "rechazada", "cancelada"],
+  validada: ["en_transito", "cancelada"],
+  en_transito: ["entregada", "cancelada"],
+  entregada: ["en_uso"],
+  en_uso: [],
+  rechazada: [],
+  cancelada: [],
+};
+
+export const ESTADOS_CAMPANA_ESPECIE = ["publicada", "en_ejecucion"];
+const esRS = (rol: RolActor) => rol === "rs" || rol === "admin";
+
+export type RegistroEspecie = {
+  campanaId: string;
+  descripcion: string;
+  categoria?: string;
+  cantidad?: number;
+  valorEstimado: number;
+  municipio: string;
+  municipioCodigo?: string;
+  fechaPrevista?: string; // AAAA-MM-DD
+  entregableId?: string;
+};
+
+export type DonacionEspecie = {
+  id: string;
+  campanaId: string;
+  donadorId: string | null;
+  descripcion: string;
+  categoria: string | null;
+  cantidad: number;
+  valorEstimado: number | null;
+  valorValidado: number | null;
+  municipio: string | null;
+  estado: EstadoEspecie;
+  motivo: string | null;
+  recepcionConfirmada: boolean;
+  creadaEn: Date;
+};
+
+export type MovimientoCustodia = {
+  estado: EstadoEspecie;
+  zona: string | null;
+  nota: string | null;
+  evidenciaSha256: string | null;
+  usuarioId: string | null;
+  fecha: Date;
+};
+
+async function enTransaccion<T>(ex: Ejecutor, fn: (c: Consulta) => Promise<T>): Promise<T> {
+  const cli = ex.connect ? await ex.connect() : null;
+  const c: Consulta = cli ?? ex;
+  try {
+    await c.query("BEGIN");
+    const r = await fn(c);
+    await c.query("COMMIT");
+    return r;
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    cli?.release();
+  }
+}
+
+const limpiar = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+
+function mapear(r: Record<string, unknown>): DonacionEspecie {
+  return {
+    id: String(r.id),
+    campanaId: String(r.campana_id),
+    donadorId: (r.donador_id as string | null) ?? null,
+    descripcion: String(r.descripcion),
+    categoria: (r.categoria as string | null) ?? null,
+    cantidad: Number(r.cantidad),
+    valorEstimado: r.valor_estimado == null ? null : Number(r.valor_estimado),
+    valorValidado: r.valor_validado == null ? null : Number(r.valor_validado),
+    municipio: (r.municipio as string | null) ?? null,
+    estado: String(r.estado) as EstadoEspecie,
+    motivo: (r.motivo as string | null) ?? null,
+    recepcionConfirmada: r.recepcion_confirmada_en != null,
+    creadaEn: r.creada_en as Date,
+  };
+}
+
+async function auditar(c: Consulta, usuarioId: string, accion: string, donacionId: string) {
+  await c.query(
+    "INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, $2, 'donacion_especie', $3)",
+    [usuarioId, accion, donacionId],
+  );
+}
+
+/** Registro por un donador verificado, en una campaña publicada o en ejecución (RF-51). Estado inicial: registrada. */
+export async function registrarDonacionEspecie(ex: Ejecutor, usuarioId: string, r: RegistroEspecie): Promise<string> {
+  const descripcion = limpiar(r.descripcion);
+  if (descripcion.length < 3 || descripcion.length > 500) throw new ErrorEspecie("La descripción debe tener entre 3 y 500 caracteres.");
+  const valor = Number(r.valorEstimado);
+  if (!Number.isFinite(valor) || valor <= 0) throw new ErrorEspecie("El valor estimado debe ser mayor que cero.");
+  const cantidad = r.cantidad == null ? 1 : Number(r.cantidad);
+  if (!Number.isFinite(cantidad) || cantidad <= 0) throw new ErrorEspecie("La cantidad debe ser mayor que cero.");
+  const municipio = limpiar(r.municipio);
+  if (municipio.length < 2 || municipio.length > 80) throw new ErrorEspecie("Indica el municipio de entrega (zona general, sin dirección).");
+  const codigo = r.municipioCodigo ? limpiar(r.municipioCodigo) : null;
+  if (codigo && !/^[0-9]{5}$/.test(codigo)) throw new ErrorEspecie("El código de municipio debe tener 5 dígitos.");
+  if (r.fechaPrevista && !/^\d{4}-\d{2}-\d{2}$/.test(r.fechaPrevista)) throw new ErrorEspecie("La fecha prevista debe tener el formato AAAA-MM-DD.");
+  const categoria = r.categoria ? limpiar(r.categoria).slice(0, 60) : null;
+
+  return enTransaccion(ex, async (c) => {
+    const d = (await c.query("SELECT id, estado_verificacion FROM donador WHERE usuario_id = $1", [usuarioId])).rows[0];
+    if (!d) throw new ErrorEspecie("Solo un donador puede registrar una donación en especie.");
+    if (d.estado_verificacion !== "verificado") throw new ErrorEspecie("Tu verificación como donador debe estar aprobada por RS.");
+    const camp = (await c.query("SELECT estado FROM campana WHERE id = $1", [r.campanaId])).rows[0];
+    if (!camp) throw new ErrorEspecie("La campaña no existe.");
+    if (!ESTADOS_CAMPANA_ESPECIE.includes(String(camp.estado))) throw new ErrorEspecie("La campaña no recibe donaciones en este momento.");
+    if (r.entregableId) {
+      const e = (await c.query("SELECT 1 FROM entregable WHERE id = $1 AND campana_id = $2", [r.entregableId, r.campanaId])).rows[0];
+      if (!e) throw new ErrorEspecie("El entregable no pertenece a la campaña.");
+    }
+    const id = String((await c.query(
+      `INSERT INTO donacion_especie (campana_id, donador_id, entregable_id, descripcion, categoria, cantidad, valor_estimado,
+                                     municipio, municipio_codigo, fecha_prevista, estado)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'registrada') RETURNING id`,
+      [r.campanaId, d.id, r.entregableId ?? null, descripcion, categoria, cantidad, valor, municipio, codigo, r.fechaPrevista ?? null],
+    )).rows[0].id);
+    await c.query("INSERT INTO movimiento_custodia (donacion_id, estado, zona, usuario_id) VALUES ($1,'registrada',$2,$3)", [id, municipio, usuarioId]);
+    await auditar(c, usuarioId, "especie:registrada", id);
+    return id;
+  });
+}
+
+export type AvanceInput = { zona?: string; detalle?: string; nota?: string; motivo?: string; valorValidado?: number; evidenciaSha256?: string; evidenciaKey?: string };
+
+/**
+ * Avanza la donación a `nuevo` respetando orden y permisos:
+ * - validada / rechazada / entregada: solo RS. Rechazar y cancelar por RS exigen motivo.
+ * - en_transito: el donador dueño o RS (con zona). cancelar: el donador dueño (antes de entregar) o RS.
+ * - entregada exige que el grupo ya haya confirmado la recepción con evidencia (confirmarRecepcion).
+ * - en_uso: el grupo dueño de la campaña.
+ */
+export async function avanzarDonacion(ex: Ejecutor, donacionId: string, nuevo: EstadoEspecie, actor: Actor, i: AvanceInput = {}): Promise<void> {
+  await enTransaccion(ex, async (c) => {
+    const f = (await c.query(
+      `SELECT de.*, d.usuario_id AS donador_usuario, g.usuario_id AS grupo_usuario
+         FROM donacion_especie de
+         LEFT JOIN donador d ON d.id = de.donador_id
+         JOIN campana ca ON ca.id = de.campana_id JOIN grupo g ON g.id = ca.grupo_id
+        WHERE de.id = $1 FOR UPDATE OF de`, [donacionId],
+    )).rows[0];
+    if (!f) throw new ErrorEspecie("La donación no existe.");
+    const actual = String(f.estado) as EstadoEspecie;
+    if (!TRANSICIONES[actual]?.includes(nuevo)) throw new ErrorEspecie(`No se puede pasar de "${ETIQUETA_ESPECIE[actual]}" a "${ETIQUETA_ESPECIE[nuevo]}".`);
+
+    const rs = esRS(actor.rol);
+    const dueno = actor.rol === "donador" && f.donador_usuario === actor.usuarioId;
+    const grupoDueno = actor.rol === "grupo" && f.grupo_usuario === actor.usuarioId;
+    const motivo = limpiar(i.motivo);
+    let zona = i.zona ? limpiar(i.zona).slice(0, 80) : null;
+    let valorValidado: number | null = null;
+
+    switch (nuevo) {
+      case "validada": {
+        if (!rs) throw new ErrorEspecie("Solo RS valida las donaciones.");
+        valorValidado = i.valorValidado == null ? Number(f.valor_estimado) : Number(i.valorValidado);
+        if (!Number.isFinite(valorValidado) || valorValidado <= 0) throw new ErrorEspecie("El valor validado debe ser mayor que cero.");
+        break;
+      }
+      case "rechazada":
+        if (!rs) throw new ErrorEspecie("Solo RS rechaza las donaciones.");
+        if (motivo.length < 5) throw new ErrorEspecie("El motivo del rechazo es obligatorio (mínimo 5 caracteres).");
+        break;
+      case "en_transito":
+        if (!rs && !dueno) throw new ErrorEspecie("Solo el donador o RS registran el tránsito.");
+        if (!zona) throw new ErrorEspecie("Indica la zona general del movimiento.");
+        break;
+      case "entregada":
+        if (!rs) throw new ErrorEspecie("Solo RS acepta la entrega.");
+        if (f.recepcion_confirmada_en == null) throw new ErrorEspecie("El grupo receptor debe confirmar la recepción con evidencia.");
+        zona = zona ?? (f.municipio as string | null);
+        break;
+      case "en_uso":
+        if (!grupoDueno && !rs) throw new ErrorEspecie("Solo el grupo receptor marca la donación en uso.");
+        break;
+      case "cancelada":
+        if (!rs && !dueno) throw new ErrorEspecie("Solo el donador o RS cancelan la donación.");
+        if (motivo.length < 5) throw new ErrorEspecie("El motivo de la cancelación es obligatorio (mínimo 5 caracteres).");
+        break;
+      default:
+        throw new ErrorEspecie("Estado no válido.");
+    }
+
+    await c.query(
+      `UPDATE donacion_especie SET estado = $1, motivo = COALESCE($2, motivo), valor_validado = COALESCE($3, valor_validado) WHERE id = $4`,
+      [nuevo, nuevo === "rechazada" || nuevo === "cancelada" ? motivo : null, valorValidado, donacionId],
+    );
+    await c.query(
+      `INSERT INTO movimiento_custodia (donacion_id, estado, zona, detalle_privado, nota, evidencia_sha256, evidencia_key, usuario_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [donacionId, nuevo, zona, i.detalle ? limpiar(i.detalle).slice(0, 300) : null, i.nota ? limpiar(i.nota).slice(0, 300) : (motivo || null),
+        i.evidenciaSha256 ?? null, i.evidenciaKey ?? null, actor.usuarioId],
+    );
+    await auditar(c, actor.usuarioId, `especie:${nuevo}`, donacionId);
+  });
+}
+
+/** El grupo receptor confirma la recepción con evidencia (RF-54). La donación debe estar en tránsito. RS acepta después. */
+export async function confirmarRecepcion(ex: Ejecutor, donacionId: string, usuarioId: string, evidenciaSha256: string, evidenciaKey: string, zona?: string): Promise<void> {
+  if (!/^[0-9a-f]{64}$/i.test(evidenciaSha256 ?? "")) throw new ErrorEspecie("La evidencia debe incluir su hash SHA-256.");
+  if (!evidenciaKey) throw new ErrorEspecie("Falta el archivo de evidencia.");
+  await enTransaccion(ex, async (c) => {
+    const f = (await c.query(
+      `SELECT de.estado, de.recepcion_confirmada_en, g.usuario_id AS grupo_usuario
+         FROM donacion_especie de JOIN campana ca ON ca.id = de.campana_id JOIN grupo g ON g.id = ca.grupo_id
+        WHERE de.id = $1 FOR UPDATE OF de`, [donacionId],
+    )).rows[0];
+    if (!f) throw new ErrorEspecie("La donación no existe.");
+    if (f.grupo_usuario !== usuarioId) throw new ErrorEspecie("Solo el grupo receptor confirma la recepción.");
+    if (f.estado !== "en_transito") throw new ErrorEspecie("Solo se confirma la recepción de una donación en tránsito.");
+    if (f.recepcion_confirmada_en != null) throw new ErrorEspecie("La recepción ya fue confirmada.");
+    await c.query("UPDATE donacion_especie SET recepcion_confirmada_por = $1, recepcion_confirmada_en = now() WHERE id = $2", [usuarioId, donacionId]);
+    await c.query(
+      `INSERT INTO movimiento_custodia (donacion_id, estado, zona, nota, evidencia_sha256, evidencia_key, usuario_id)
+       VALUES ($1,'en_transito',$2,'Recepción confirmada por el grupo',$3,$4,$5)`,
+      [donacionId, zona ? limpiar(zona).slice(0, 80) : null, evidenciaSha256.toLowerCase(), evidenciaKey, usuarioId],
+    );
+    await auditar(c, usuarioId, "especie:recepcion_confirmada", donacionId);
+  });
+}
+
+export async function donacionEspecie(ex: Consulta, id: string): Promise<DonacionEspecie | null> {
+  const r = (await ex.query("SELECT * FROM donacion_especie WHERE id = $1", [id])).rows[0];
+  return r ? mapear(r) : null;
+}
+
+export async function donacionesDelDonador(ex: Consulta, usuarioId: string): Promise<DonacionEspecie[]> {
+  const r = await ex.query(
+    `SELECT de.* FROM donacion_especie de JOIN donador d ON d.id = de.donador_id
+      WHERE d.usuario_id = $1 ORDER BY de.creada_en DESC`, [usuarioId],
+  );
+  return r.rows.map(mapear);
+}
+
+/** Movimientos sin el detalle privado (apto para el donador y el público agregado). */
+export async function movimientos(ex: Consulta, donacionId: string): Promise<MovimientoCustodia[]> {
+  const r = await ex.query(
+    "SELECT estado, zona, nota, evidencia_sha256, usuario_id, fecha FROM movimiento_custodia WHERE donacion_id = $1 ORDER BY fecha, id", [donacionId],
+  );
+  return r.rows.map((m) => ({
+    estado: String(m.estado) as EstadoEspecie, zona: (m.zona as string | null) ?? null, nota: (m.nota as string | null) ?? null,
+    evidenciaSha256: (m.evidencia_sha256 as string | null) ?? null, usuarioId: (m.usuario_id as string | null) ?? null, fecha: m.fecha as Date,
+  }));
+}

@@ -13,7 +13,7 @@ const client = {
 const TABLAS = [
   "usuario", "grupo", "curso", "progreso_curso", "sello", "campana", "historial_estado",
   "entregable", "hito", "evidencia", "donador", "aporte", "atribucion",
-  "certificado_donacion", "auditoria", "parametro", "portafolio", "diagnostico", "donacion_especie",
+  "certificado_donacion", "auditoria", "parametro", "portafolio", "diagnostico", "donacion_especie", "movimiento_custodia", "ancla_especie",
 ];
 
 const resultados = [];
