@@ -1,0 +1,397 @@
+# Especificación de Requisitos de Software (SRS): Renova
+
+| Campo | Valor |
+|---|---|
+| Proyecto | Renova, programa de fortalecimiento y financiamiento de grupos beneficiarios |
+| Cliente / fundación | Reciclando Sonrisas (RS), Atlántico, Colombia |
+| Reto | Reto Renova · Bloque Solidario (QuillaBlocks), testnet de Stellar |
+| Versión | 0.1 (borrador para hackathon) |
+| Fecha | 2026-12-19 |
+| Estado | Borrador. Los puntos marcados como **(propuesto)** son propuestas del equipo, no requisitos de la fundación. |
+
+---
+
+## 1. Introducción
+
+### 1.1 Propósito
+
+Este documento define los requisitos funcionales y no funcionales de la plataforma Renova. La plataforma acompaña a una organización comunitaria desde su fortalecimiento hasta recibir fondos para una iniciativa concreta, con cada aporte retenido en un escrow y liberado por hitos verificados. Está dirigido al equipo de desarrollo, a los jueces del reto y a RS como validadora del alcance.
+
+### 1.2 Alcance
+
+Renova cubre el recorrido completo:
+
+1. **Fortalecimiento:** checklist de cursos por grupo, marcado por RS.
+2. **Habilitación:** aprobación de RS y emisión del Sello Renova.
+3. **Campaña:** creación, revisión y aprobación de un proyecto con meta, entregables e hitos.
+4. **Donación protegida:** fondeo de un escrow multi-release en USDC testnet, liberación por hito tras aprobación de evidencia y certificados de donación.
+5. **Transparencia:** vistas públicas y privadas del uso de cada donación.
+
+Todo el sistema opera sobre **Stellar testnet**. No se contempla mainnet.
+
+### 1.3 Definiciones, siglas y abreviaturas
+
+| Término | Definición |
+|---|---|
+| RS | Reciclando Sonrisas, fundación que opera Renova. |
+| Grupo beneficiario | Organización comunitaria de base (grupo de barrio, colectivo ambiental, iniciativa de ecoturismo o artesanías) que recibe acompañamiento y fondos. |
+| Administrador de sistema | Usuario con acceso total a la plataforma. |
+| Donador | Persona o entidad que aporta fondos a una campaña. Puede ser RS (donación propia) o externo. |
+| Curso (de fortalecimiento) | Módulo del checklist: marketing digital, formulación de proyectos o contabilidad. La lista es configurable. |
+| Sello Renova | Habilitación del grupo, representada como activo Stellar RENOVA (ver RF-10). |
+| Campaña | Proyecto del grupo con meta, presupuesto, entregables e hitos, sujeto a aprobación de RS. |
+| Meta | Monto total que el grupo busca recaudar para la campaña. |
+| Presupuesto mínimo | Monto mínimo que una campaña debe declarar. Valor configurable (propuesto; ver preguntas abiertas). |
+| Entregable | Resultado tangible que el grupo se compromete a producir con los fondos. |
+| Hito | Tramo de pago de la campaña, con monto y entregable asociado. Corresponde a un release del escrow. |
+| Evidencia | Foto o documento que el grupo sube para demostrar un hito. |
+| Escrow | Cuenta/contrato que retiene los fondos hasta la liberación de cada hito. |
+| Escrow multi-release | Escrow con varios hitos liberables de forma independiente. Implementado con Trustless Work. |
+| Trustless Work | Infraestructura de escrows sobre Stellar usada por el proyecto (ver referencias). |
+| USDC testnet | Stablecoin de prueba usada para fondear los escrows. |
+| Wallet | Billetera Stellar del usuario (Varial, antes Freighter, o compatible con Stellar Wallets Kit). |
+| Trustline | Relación que una cuenta Stellar necesita para mantener un activo emitido por otra cuenta. |
+| AUTH_REQUIRED / CLAWBACK | Banderas de la cuenta emisora de Stellar. Permiten autorizar trustlines y revocar activos. |
+| Hash SHA-256 | Huella digital de un archivo de evidencia, usada para verificar que no fue alterado. |
+| PII | Información personal identificable (nombres, documentos de identidad, teléfonos, rostros identificables, etc.). |
+| Testnet | Red de pruebas de Stellar. Los fondos no tienen valor real. |
+
+### 1.4 Referencias
+
+- Reto Renova · Bloque Solidario (`Reto Renova - Bloque Solidario.pdf`, en la carpeta del proyecto).
+- Documentación de Stellar: developers.stellar.org.
+- Documentación de Trustless Work: docs.trustlesswork.com.
+- Stellar Laboratory (cuentas y transacciones de prueba): lab.stellar.org.
+- Wallet Varial (antes Freighter): varialwallet.com.
+- IEEE Std 830-1998, Recommended Practice for Software Requirements Specifications (estructura de referencia).
+
+---
+
+## 2. Descripción general
+
+### 2.1 Perspectiva del producto
+
+Renova es una aplicación web que combina una base de datos off-chain (PostgreSQL en Railway) con operaciones on-chain en Stellar testnet. La base de datos guarda la información operativa y personal. La cadena guarda solo lo necesario para verificar: direcciones de wallet, montos, hashes de evidencia, el Sello Renova y el estado de los escrows.
+
+Stack propuesto (propuesto): Next.js, TypeScript, Tailwind CSS desplegados en Railway; PostgreSQL de Railway y Railway Bucket (almacenamiento compatible con S3) para la evidencia; Stellar Wallets Kit para Freighter/Varial.
+
+### 2.2 Usuarios y roles
+
+| Rol | Descripción | Cuenta |
+|---|---|---|
+| Administrador de sistema | Puede hacer todas las acciones, incluida la gestión de usuarios, roles y parámetros. | Precreada |
+| Reciclando Sonrisas (RS) | Gestiona donaciones, marca cursos, aprueba grupos y campañas, verifica hitos, emite certificados, verifica donantes externos y revisa la transparencia de todas las donaciones. | Precreada |
+| Grupo beneficiario | Ve su progreso en los cursos, recibe el Sello Renova, crea campañas, sube evidencias y recibe donaciones. | Registro con wallet (propuesto) |
+| Donador | Externo o RS. Ve campañas publicadas, dona y ve el uso de sus aportes. | Registro con wallet (propuesto); externos requieren verificación previa por RS |
+| Público (sin sesión) | Ve las páginas públicas de campañas y el sello verificable. | No aplica |
+
+### 2.3 Restricciones
+
+- **Privacidad:** ningún dato personal de donantes, beneficiarios ni menores de edad se escribe en la blockchain.
+- **Red:** todo opera en Stellar testnet con USDC testnet.
+- **Tiempo:** desarrollo en 2 días de hackathon. Entrega final: domingo 20 de diciembre de 2026, 11:59 p. m. (repositorio y video demo).
+- **Equipo:** de 1 a 4 personas.
+- **Verificación de donantes (AML):** la hace la fundación como paso previo. La plataforma solo registra el estado de verificación (propuesto).
+- **Stack:** definido en 2.1 (propuesto).
+
+### 2.4 Supuestos y dependencias
+
+- RS puede crear y gestionar sus cuentas de administración antes del uso de la plataforma (propuesto: sin autoregistro para RS).
+- Los grupos y donantes tienen una wallet Stellar en testnet y pueden fondearla con USDC testnet mediante un laboratorio o faucet de testnet.
+- Trustless Work está disponible para la red de testnet y permite crear un escrow multi-release con roles de aprobador, receptor y resolutor de disputas.
+- Los cursos son checklists. No hay contenido educativo dentro de la plataforma.
+- Las evidencias fotográficas se gestionan con la política de privacidad de la sección RNF-02.
+
+---
+
+## 3. Requisitos funcionales
+
+Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si hay tiempo), **Could** (opcional).
+
+### 3.1 Acceso y administración
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-01 | El administrador crea, desactiva y asigna roles a usuarios. | Must | Un usuario con rol Admin cambia el rol de una cuenta; el cambio se refleja en el siguiente inicio de sesión y el acceso a rutas se ajusta. |
+| RF-02 | Las cuentas de RS y administrador se precrean (seed o panel de Admin). | Must | Sin autoregistro para esos roles: un intento de registro con rol RS o Admin es rechazado. |
+| RF-03 | Inicio de sesión con wallet Stellar (propuesto). | Must | El usuario conecta Freighter o Varial, firma un mensaje de desafío y accede. Una sesión sin firma válida no accede a rutas privadas. |
+| RF-04 | Registro de grupo beneficiario y de donador externo con wallet. | Must | Tras el primer inicio de sesión, el usuario completa un perfil mínimo (nombre de organización o persona, contacto). El perfil se guarda solo en PostgreSQL. |
+| RF-05 | RS verifica a un donador externo antes de que pueda donar (propuesto). | Must | Un donador en estado "pendiente" no puede aportar; RS lo cambia a "verificado" y el sistema permite aportar. Queda registrado quién y cuándo verificó. |
+| RF-06 | El administrador configura parámetros: lista de cursos, presupuesto mínimo y moneda de referencia. | Must | Cambiar la lista de cursos actualiza el checklist de los grupos sin modificar código. |
+
+### 3.2 Fortalecimiento
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-07 | El sistema muestra el catálogo de cursos (marketing digital, formulación de proyectos, contabilidad, u otros configurados). | Must | Cada curso aparece con nombre y estado "pendiente" o "completado" por grupo. |
+| RF-08 | RS marca un curso como completado para un grupo, con fecha y responsable. | Must | Al marcar, el curso cambia a "completado" en la vista de RS y del grupo; queda registrado el usuario de RS que lo hizo. |
+| RF-09 | RS puede desmarcar un curso marcado por error. | Should | El cambio queda en el historial. El progreso del grupo se recalcula. |
+| RF-10 | El grupo ve su progreso (por ejemplo, "2 de 3 cursos completados"). | Must | El progreso del grupo coincide con el número de cursos completados en la base de datos. |
+
+### 3.3 Habilitación y Sello Renova
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-11 | Cuando todos los cursos están completados, el sistema marca al grupo como "listo para habilitación" y avisa a RS. | Must | El estado aparece solo si el 100 % de los cursos activos está completado. |
+| RF-12 | RS aprueba la habilitación del grupo. | Must | Sin la aprobación de RS, el sello no se emite aunque el progreso sea 100 %. |
+| RF-13 | Al aprobar, el sistema emite el Sello Renova como activo Stellar RENOVA (propuesto), emitido por la cuenta de RS hacia la wallet del grupo, con banderas AUTH_REQUIRED y CLAWBACK (propuesto). | Must | En testnet, la wallet del grupo tiene saldo 1 de RENOVA con emisor la cuenta de RS. El hash de la transacción queda guardado y es visible en la plataforma. Requiere que el grupo tenga la trustline creada y que RS la autorice (ver preguntas abiertas). |
+| RF-14 | El grupo puede ver y descargar su certificado del Sello Renova. | Must | El certificado muestra nombre del grupo, fecha de emisión, emisor, código del activo y hash de la transacción. Se puede descargar en PDF (propuesto). |
+| RF-15 | Cualquier persona puede verificar el Sello Renova de un grupo. | Must | A partir del código del grupo o la dirección de la wallet, la página pública muestra si el grupo tiene RENOVA con emisor RS, con enlace a la transacción en testnet. |
+| RF-16 | RS puede revocar el Sello Renova usando CLAWBACK (propuesto). | Should | Tras la revocación, el saldo del grupo es 0, el grupo no puede crear campañas y la página pública muestra "revocado" con fecha. |
+
+### 3.4 Campaña
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-17 | Solo un grupo con Sello Renova vigente puede crear campañas. | Must | Un grupo sin sello ve el botón "Crear campaña" deshabilitado y el servidor rechaza la petición. |
+| RF-18 | El grupo crea una campaña con título, descripción, meta, presupuesto, entregables e hitos. | Must | Los campos obligatorios se validan al subir la campaña (RF-22). Se puede guardar como "Borrador" con campos incompletos. |
+| RF-19 | El presupuesto debe ser igual o mayor al presupuesto mínimo configurado. | Must | Un presupuesto menor al mínimo muestra error y la campaña no puede subirse (puede seguir como borrador). |
+| RF-20 | La suma de los montos de los hitos debe ser igual al presupuesto de la campaña. | Must | Ejemplo del caso real: 500.000 + 250.000 + 250.000 = 1.000.000 se acepta. Cualquier otra suma se rechaza con el total faltante o sobrante. |
+| RF-21 | El grupo edita la propuesta (entregables e hitos) mientras la campaña está en "Borrador", "Subida" o "Corregida". | Must | Los cambios se guardan y no se pierden al volver a la pantalla. Con la campaña en "En revisión" o "Aprobada", los campos están de solo lectura. |
+| RF-22 | El grupo sube la campaña (Borrador → Subida) y la envía a revisión (Subida → En revisión). | Must | Al subir se aplican todas las validaciones de RF-19 y RF-20; un borrador inválido no puede subirse. Un borrador es visible solo para su grupo, no para RS ni donadores. Cada cambio de estado queda registrado con fecha y usuario. |
+| RF-23 | RS aprueba, devuelve con observaciones o rechaza una campaña. | Must | Devolver cambia el estado a "Corregida" y guarda el comentario. Aprobar cambia a "Aprobada". Rechazar cambia a "Rechazada" y guarda el motivo. |
+| RF-24 | Al aprobar, el sistema crea un escrow multi-release con Trustless Work: uno por campaña, un release por hito, RS como aprobador y resolutor de disputas, y el grupo como receptor. | Must | Se guarda el identificador del escrow y el hash de su creación. Cada hito del escrow coincide en monto con el hito en la base de datos. |
+| RF-25 | El sistema registra el historial de estados y observaciones de cada campaña. | Should | La vista de RS y del grupo muestra todas las transiciones con fecha, usuario y comentario. |
+| RF-26 | RS publica una campaña aprobada para que sea visible a donadores (propuesto). | Must | Solo las campañas "Publicadas" aparecen en el listado público. |
+| RF-27 | Donaciones en especie (opcional). Un grupo registra un aporte en especie (bienes o servicios) asociado a una campaña, con descripción y valor estimado. RS lo valida. | Could | El aporte queda en estado "Pendiente de validación" hasta que RS lo valide. No se registra en la cadena ni se usa para liberar fondos. |
+
+### 3.5 Donación y liberación por hitos
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-28 | Un donador verificado aporta a una campaña publicada usando USDC testnet desde su wallet. | Must | La transacción de fondeo del escrow se firma en la wallet del donador. El monto aparece como "recibido" en la campaña tras confirmarse en testnet. |
+| RF-29 | El sistema registra cada aporte con donador (o "anónimo" si lo elige, propuesto), monto, hash de transacción y fecha. | Must | El registro off-chain tiene los datos personales. La cadena solo tiene dirección de wallet, monto y hash. |
+| RF-30 | Atribución por donante: cada aporte se asigna a los hitos liberados en proporción a su monto (propuesto). | Should | Para una campaña con dos donadores, el monto liberado de cada hito se distribuye en la misma proporción que sus aportes. La suma de atribuciones es igual al monto liberado. |
+| RF-31 | El grupo sube evidencia para un hito: archivo (foto o documento), descripción y fecha. | Must | El archivo se guarda en Railway Bucket. Se calcula su hash SHA-256 y se guarda junto con la evidencia. Se rechazan formatos y tamaños no permitidos (ver RNF-10). |
+| RF-32 | El grupo confirma en el formulario que la evidencia cumple la política de privacidad (sin rostros identificables de menores o protegidos, sin PII). | Must | El envío no se completa sin la confirmación. La confirmación queda registrada. |
+| RF-33 | RS revisa la evidencia y la aprueba o la rechaza con motivo. | Must | Al aprobar, la evidencia pasa a "Aprobada". Al rechazar, pasa a "Rechazada" y el grupo puede subir una nueva evidencia para ese hito. |
+| RF-34 | Al aprobar la evidencia, el sistema libera el hito en el escrow (Trustless Work) y registra el hash de la transacción de liberación y el monto. | Must | El monto liberado en testnet coincide con el monto del hito. El hito pasa a "Liberado" y el monto aparece como "liberado" en la campaña. |
+| RF-35 | Cuando todos los hitos están liberados, la campaña pasa a "Completada". | Must | Ningún hito en "Pendiente" o "Evidencia en revisión" al completar la campaña. |
+| RF-36 | RS emite el certificado de donación de cada aporte, con el hash de la transacción. | Must | El certificado incluye: nombre del donador (o "anónimo"), monto, campaña, fecha, emisor (RS) y hash de la transacción de fondeo. Se puede descargar en PDF (propuesto). |
+
+### 3.6 Transparencia
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-37 | La página pública de campaña muestra monto recibido, liberado y pendiente, y la lista de hitos con su evidencia. | Must | Los montos coinciden con los registros de aportes y liberaciones. Las fotos mostradas cumplen RNF-02. |
+| RF-38 | El donador ve el historial de sus aportes, el estado de cada hito y la evidencia asociada (fotos). | Must | Un donador no ve los aportes de otros donadores, excepto en las vistas públicas agregadas. |
+| RF-39 | RS ve el seguimiento de todas las donaciones: recibidas, liberadas y pendientes, por campaña y por donador. | Must | Los totales de la vista de RS coinciden con la suma de la vista pública de cada campaña. |
+| RF-40 | Cada registro on-chain muestra un enlace a la transacción en el explorador de testnet (propuesto). | Should | Cada hash de fondeo, liberación o emisión de sello tiene enlace visible. |
+| RF-41 | Exportar el seguimiento de donaciones de RS a CSV (propuesto). | Could | El archivo tiene una fila por aporte o liberación con fecha, campaña, monto, estado y hash. |
+
+### 3.7 Auditoría
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-42 | El sistema registra las acciones de aprobación (cursos, habilitación, campañas, evidencias, verificación de donadores) con usuario y fecha. | Should | Cada acción de RS aparece en el registro de auditoría del administrador. |
+
+---
+
+## 4. Requisitos no funcionales
+
+| ID | Categoría | Requisito | Prioridad |
+|---|---|---|---|
+| RNF-01 | Privacidad | Ningún dato personal (nombres, documentos, teléfonos, correos, direcciones) se escribe en Stellar. On-chain solo puede haber: direcciones de wallet, montos, hashes SHA-256 de evidencias, el Sello Renova y los identificadores de escrow y transacción. | Must |
+| RNF-02 | Privacidad de menores | Las fotos de evidencia no pueden mostrar rostros identificables de menores. Si la foto incluye menores, debe estar protegida (por ejemplo, con desenfoque) antes de publicarse. El protocolo de protección se aplica en revisión de RS. | Must |
+| RNF-03 | Red | Todas las operaciones se ejecutan en Stellar testnet con USDC testnet. La configuración de red es un parámetro, y no hay soporte de mainnet en esta versión. | Must |
+| RNF-04 | Seguridad de claves | La plataforma nunca guarda claves privadas ni frases semilla. Las firmas se hacen en la wallet del usuario. Las credenciales de servicios se guardan como variables de entorno. | Must |
+| RNF-05 | Autenticación | Las rutas privadas exigen sesión válida. Las acciones de RS y Admin se validan en el servidor, no solo en la interfaz. | Must |
+| RNF-06 | Integridad de evidencia | El hash SHA-256 de cada evidencia se calcula al subirla. Cualquier verificación posterior debe reproducir el mismo hash para el archivo original. | Must |
+| RNF-07 | Trazabilidad | Cada operación on-chain (creación de escrow, fondeo, liberación, emisión y revocación del sello) guarda el hash de transacción y se muestra en la interfaz. | Must |
+| RNF-08 | Verificabilidad pública | El Sello Renova, los escrows y las liberaciones se pueden verificar en testnet sin cuenta en la plataforma. | Must |
+| RNF-09 | Rendimiento | Las páginas principales cargan en menos de 3 segundos con conexión móvil típica (propuesto). | Should |
+| RNF-10 | Evidencias | Formatos aceptados: JPG, PNG y PDF. Tamaño máximo por archivo: 5 MB (propuesto). | Must |
+| RNF-11 | Usabilidad | La interfaz está en español y es utilizable en teléfono y computador (diseño responsivo). | Must |
+| RNF-12 | Errores de red | Si una transacción de Stellar falla o queda pendiente, la interfaz muestra el estado y permite reintentar sin duplicar el registro. | Should |
+| RNF-13 | Disponibilidad para demo | La versión entregada debe ejecutarse con datos de prueba precargados para la demostración. | Must |
+| RNF-14 | Configurabilidad | Cursos, presupuesto mínimo y parámetros de campaña se configuran sin cambiar código. | Should |
+
+---
+
+## 5. Modelo de datos
+
+La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreSQL o Railway Bucket. On-chain significa Stellar testnet. Los datos personales solo pueden estar off-chain.
+
+| Entidad | Ubicación | Campos principales | Notas |
+|---|---|---|---|
+| Usuario | Off-chain | id, rol, estado, nombre, contacto, dirección de wallet | La dirección de wallet es el vínculo con la cadena. Sin datos personales en la cadena. |
+| Grupo beneficiario | Off-chain | id, nombre de organización, usuario responsable, estado de habilitación | Dato personal de responsables fuera de la cadena. |
+| Curso | Off-chain | id, nombre, activo | Catálogo configurable (RF-06). |
+| Progreso de curso | Off-chain | grupo, curso, completado, fecha, responsable RS | Base para RF-10 y RF-11. |
+| Sello Renova | On-chain: activo RENOVA, trustline, transacción de emisión (hash). Off-chain: registro de emisión, certificado. | código de activo, emisor, wallet del grupo, banderas, hash | Verificable en testnet (RF-15). |
+| Campaña | Off-chain | id, grupo, título, descripción, meta, presupuesto, estado, observaciones | Estados en la sección 6.2. |
+| Entregable | Off-chain | id, campaña, descripción | Lista de la propuesta. |
+| Hito | Off-chain (monto, descripción, estado). On-chain (release del escrow, monto y hash de liberación). | id, campaña, orden, monto, estado | Un hito equivale a un release del escrow (RF-24). |
+| Escrow | On-chain | identificador de contrato, campaña, aprobador (RS), receptor (grupo) | Uno por campaña (propuesto). |
+| Aporte (donación) | Off-chain (donador, registro). On-chain (wallet, monto, hash de fondeo). | id, campaña, donador, monto, hash, fecha | Base del seguimiento (RF-39). |
+| Donador | Off-chain | id, nombre o razón social, contacto, estado de verificación | Datos personales solo off-chain. Solo la wallet se ve en la cadena. |
+| Atribución por donante | Off-chain | aporte, hito, monto atribuido | Propuesto (RF-30). |
+| Evidencia | Off-chain (archivo en Storage, descripción, confirmación de privacidad, estado). On-chain: hash SHA-256 (referencia). | id, hito, archivo, hash, estado, revisor | El archivo puede contener menores; por eso no se publica sin protección (RNF-02). |
+| Liberación de hito | On-chain (hash y monto). Off-chain (registro y usuario que aprobó). | hito, evidencia, monto, hash | Dispara la actualización de la campaña. |
+| Certificado de donación | Off-chain (PDF). Referencia al hash de transacción. | aporte, hash, fecha, emisor | Emitido por RS (RF-36). |
+| Donación en especie | Off-chain | campaña, descripción, valor estimado, estado | Opcional (RF-27). No es on-chain. |
+| Registro de auditoría | Off-chain | acción, usuario, fecha, entidad | Propuesto (RF-42). |
+
+---
+
+## 6. Flujos y casos de uso principales
+
+### 6.1 Flujos
+
+**UC-01 Habilitación del grupo (cubre RF-07 a RF-15)**
+
+1. RS marca los cursos completados del grupo.
+2. El grupo ve su progreso. Con todos los cursos completados, el sistema avisa a RS.
+3. RS aprueba la habilitación.
+4. El grupo crea la trustline del activo RENOVA desde su wallet.
+5. RS autoriza la trustline y emite el Sello Renova.
+6. El grupo ve su certificado. La página pública de verificación muestra el sello.
+
+**UC-02 Crear, revisar y aprobar una campaña (cubre RF-17 a RF-26)**
+
+1. El grupo con sello crea la campaña con meta, presupuesto, entregables e hitos.
+2. El sistema valida el presupuesto mínimo y la suma de hitos.
+3. El grupo envía a revisión.
+4. RS revisa. Puede devolver con observaciones (la campaña pasa a "Corregida") o rechazar.
+5. Si devuelve, el grupo edita la propuesta y reenvía. La campaña vuelve a "En revisión".
+6. RS aprueba. El sistema crea el escrow multi-release en Trustless Work.
+7. RS publica la campaña.
+
+**Ejemplo del caso real (referencia):** un grupo de niños que bailan mientras recogen residuos necesita tambores y un equipo de sonido por 1.000.000 COP. Propone tres hitos: 500.000 + 250.000 + 250.000. El escrow se fondea en USDC testnet (la equivalencia COP es pregunta abierta, sección 9).
+
+**UC-03 Donar a una campaña (cubre RF-28, RF-29)**
+
+1. El donador (verificado por RS si es externo) inicia sesión con su wallet.
+2. Elige una campaña publicada y el monto.
+3. Firma el fondeo del escrow en su wallet.
+4. El sistema confirma la transacción, registra el aporte y actualiza el monto recibido.
+5. RS emite el certificado de donación (RF-36).
+
+**UC-04 Liberar un hito con evidencia (cubre RF-31 a RF-35)**
+
+1. El grupo elige un hito y sube la evidencia (archivo, descripción y confirmación de privacidad).
+2. El sistema calcula el hash SHA-256 y guarda la evidencia como "En revisión".
+3. RS revisa la evidencia y la aprueba o rechaza con motivo.
+4. Si la aprueba, el sistema libera el hito en el escrow y registra el hash y el monto.
+5. El monto liberado aparece en la campaña y en la vista del donador (con la foto de evidencia).
+6. Si era el último hito, la campaña pasa a "Completada".
+
+**UC-05 Consultar transparencia (cubre RF-37 a RF-41)**
+
+1. El donador revisa sus aportes, el estado de cada hito y su evidencia.
+2. Cualquier visitante consulta la página pública de la campaña (recibido, liberado, pendiente).
+3. RS consulta el seguimiento de todas las donaciones por campaña y por donador.
+
+### 6.2 Estados de campaña y transiciones
+
+Los estados base son los solicitados por RS: **Borrador, Subida, En revisión, Corregida, Aprobada**. Los estados adicionales son propuesta del equipo.
+
+| Estado | Tipo | Significado | Transición | Quién la dispara |
+|---|---|---|---|---|
+| Borrador | Base | Campaña en preparación, visible solo para el grupo; admite datos incompletos. | Borrador → Subida | Grupo (sube la campaña; se validan los campos) |
+| Subida | Base | Campaña cargada por el grupo, editable. | Subida → En revisión | Grupo (envía a revisión) |
+| En revisión | Base | Pendiente de decisión de RS. | En revisión → Corregida | RS (devuelve con observaciones) |
+| | | | En revisión → Aprobada | RS (aprueba; crea escrow) |
+| | | | En revisión → Rechazada (propuesto) | RS (rechaza con motivo) |
+| Corregida | Base | Devuelta con observaciones; el grupo debe editar. | Corregida → En revisión | Grupo (reenvía) |
+| Aprobada | Base | Aprobada por RS; escrow creado. | Aprobada → Publicada (propuesto) | RS (publica) |
+| Rechazada | Propuesto | Cerrada sin financiamiento. | Ninguna (final) | No aplica |
+| Publicada | Propuesto | Visible a donadores; acepta aportes. | Publicada → En ejecución | Sistema (primer aporte confirmado) |
+| En ejecución | Propuesto | Fondos recibidos; hitos en curso. | En ejecución → Completada | Sistema (todos los hitos liberados) |
+| Completada | Propuesto | Todos los hitos liberados. | Ninguna (final) | No aplica |
+| Cancelada | Propuesto | Detenida antes de completarse. | Publicada o En ejecución → Cancelada | RS o Admin (política de reembolso: pregunta abierta) |
+
+---
+
+## 7. Matriz de trazabilidad rol x funcionalidad
+
+Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; **C** = crea o envía; **S** = sube evidencia o recibe; **V** = ve; **D** = dona; **—** = no aplica.
+
+| Área | RF | Admin | RS | Grupo | Donador | Público |
+|---|---|---|---|---|---|---|
+| Acceso | RF-01 Gestión de usuarios y roles | A | — | — | — | — |
+| Acceso | RF-02 Cuentas RS y Admin precreadas | A | — | — | — | — |
+| Acceso | RF-03 Inicio de sesión con wallet | V | V | V | V | — |
+| Acceso | RF-04 Registro de grupo y donador | — | — | C | C | — |
+| Acceso | RF-05 Verificación de donador externo | V | G | — | — | — |
+| Acceso | RF-06 Configuración de parámetros | A | — | — | — | — |
+| Fortalecimiento | RF-07 Catálogo de cursos | V | V | V | — | — |
+| Fortalecimiento | RF-08 Marcar curso completado | — | G | — | — | — |
+| Fortalecimiento | RF-09 Desmarcar curso | — | G | — | — | — |
+| Fortalecimiento | RF-10 Progreso del grupo | V | V | V | — | — |
+| Habilitación | RF-11 Aviso de listo para habilitación | V | V | V | — | — |
+| Habilitación | RF-12 Aprobar habilitación | — | G | — | — | — |
+| Habilitación | RF-13 Emitir Sello Renova | — | G | S | — | — |
+| Habilitación | RF-14 Certificado del sello | — | V | V | — | — |
+| Habilitación | RF-15 Verificar sello | V | V | V | V | V |
+| Habilitación | RF-16 Revocar sello | — | G | — | — | — |
+| Campaña | RF-17 Restricción a grupos con sello | V | V | C | — | — |
+| Campaña | RF-18 Crear campaña | — | — | C | — | — |
+| Campaña | RF-19 Validar presupuesto mínimo | V | V | V | — | — |
+| Campaña | RF-20 Validar suma de hitos | V | V | V | — | — |
+| Campaña | RF-21 Editar propuesta | — | — | C | — | — |
+| Campaña | RF-22 Enviar a revisión | — | — | C | — | — |
+| Campaña | RF-23 Aprobar, devolver o rechazar | — | G | — | — | — |
+| Campaña | RF-24 Crear escrow | — | G | V | — | — |
+| Campaña | RF-25 Historial de estados | V | V | V | — | — |
+| Campaña | RF-26 Publicar campaña | — | G | — | — | — |
+| Campaña | RF-27 Donación en especie (opcional) | — | G | C | — | — |
+| Donación | RF-28 Aportar a campaña | — | D | — | D | — |
+| Donación | RF-29 Registrar aporte | — | V | V | V | — |
+| Donación | RF-30 Atribución por donante | — | V | — | V | — |
+| Donación | RF-31 Subir evidencia | — | — | S | — | — |
+| Donación | RF-32 Confirmar privacidad de evidencia | — | — | C | — | — |
+| Donación | RF-33 Aprobar o rechazar evidencia | — | G | — | — | — |
+| Donación | RF-34 Liberar hito | — | G | V | V | V |
+| Donación | RF-35 Completar campaña | — | G | V | V | V |
+| Donación | RF-36 Certificado de donación | — | G | — | V | — |
+| Transparencia | RF-37 Página pública de campaña | V | V | V | V | V |
+| Transparencia | RF-38 Historial del donador | — | — | — | V | — |
+| Transparencia | RF-39 Seguimiento de todas las donaciones | V | V | — | — | — |
+| Transparencia | RF-40 Enlaces a transacciones | V | V | V | V | V |
+| Transparencia | RF-41 Exportar CSV | — | V | — | — | — |
+| Auditoría | RF-42 Registro de auditoría | V | — | — | — | — |
+
+---
+
+## 8. Fuera de alcance
+
+- Plataforma de aprendizaje: no hay videos, lecciones, evaluaciones ni certificados académicos. Los cursos son solo checklist.
+- Verificación automatizada de donantes (AML/KYC). La hace RS como paso previo.
+- Mainnet de Stellar y dinero real.
+- Pasarelas de pago con tarjeta, PSE o efectivo. La conversión de pesos a USDC no se automatiza.
+- Donaciones con dólares digitales desde cualquier país, salvo que se defina como mejora opcional.
+- Contratos Soroban propios. Se usa Trustless Work (propuesto).
+- Aplicación móvil nativa. Solo web responsiva.
+- Mensajería entre usuarios y notificaciones por correo o WhatsApp.
+- Gestión contable o tributaria de las organizaciones.
+
+**Mejoras opcionales (Could, sin compromiso):**
+- Revisión de evidencia asistida por IA.
+- Visualización de equivalencia en COP para montos en USDC.
+- Perfil público de impacto por grupo beneficiario.
+
+---
+
+## 9. Preguntas abiertas
+
+1. **Presupuesto mínimo:** ¿cuál es el valor por defecto y en qué moneda se expresa?
+2. **Meta y presupuesto:** ¿son el mismo monto o la meta puede ser mayor que el presupuesto (por ejemplo, con margen para imprevistos)?
+3. **Moneda del escrow:** los montos del caso real están en COP, pero el escrow usa USDC testnet. ¿Se muestra equivalencia COP? ¿De dónde sale la tasa de referencia?
+4. **Campaña no alcanza la meta:** ¿qué pasa con los fondos si la campaña vence sin llegar a la meta? ¿Reembolso, mantener en escrow o transferir?
+5. **Hito rechazado:** ¿qué pasa si RS rechaza la evidencia definitivamente? ¿Hay disputa, reembolso al donador o reemplazo del hito?
+6. **Atribución por donante:** ¿la distribución pro-rata de RF-30 es aceptada por RS? ¿Qué pasa con donaciones de RS (propias) frente a externas?
+7. **Estado "Corregida":** la transición propuesta usa "Corregida" para "devuelta con observaciones". ¿RS prefiere otro nombre o un estado separado "Cambios solicitados"?
+8. **Trustline y AUTH_REQUIRED:** con AUTH_REQUIRED, el grupo debe crear la trustline y RS debe autorizarla antes de recibir el sello. ¿Es aceptable este paso manual en la demo? Validar en la documentación de Stellar.
+9. **CLAWBACK:** en Stellar, la revocación suele requerir que la cuenta emisora también tenga AUTH_REVOCABLE. Validar si esa bandera es necesaria además de CLAWBACK.
+10. **Certificado del Sello:** ¿el certificado es un PDF generado por la plataforma o solo la página de verificación?
+11. **Anonimato del donador:** ¿el donador puede aparecer como "anónimo" en las vistas públicas? ¿Y en el certificado?
+12. **Privacidad de evidencia:** ¿el desenfoque de rostros de menores es responsabilidad del grupo o de RS? ¿Se exige una herramienta de desenfoque en la plataforma?
+13. **Wallet de RS y de Admin:** ¿qué cuenta Stellar de testnet emite RENOVA y aprueba escrows? ¿Quién la custodia?
+14. **Donaciones en especie:** ¿se incluyen en la demo (opcional) y cómo se valoran?
+15. **Cursos:** ¿la lista final de cursos es exactamente marketing digital, formulación de proyectos y contabilidad, o habrá más?
+16. **Verificación de donadores:** ¿la verificación la hace RS dentro de la plataforma o fuera de ella, y la plataforma solo guarda el resultado?
+
+---
+
+*Fin del documento.*
