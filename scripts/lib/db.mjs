@@ -2,6 +2,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { seedDemo } from "./demo.mjs";
 
 const MIGRATIONS_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -79,6 +80,7 @@ export async function upsertUsuario(client, rol, wallet, nombre) {
 export async function seed(client, opts = {}) {
   const env = opts.env ?? process.env;
   const warn = opts.warn ?? console.warn;
+  let resumenDemo = null;
   await client.query("BEGIN");
   try {
     for (const [nombre, orden] of CURSOS) {
@@ -131,8 +133,10 @@ export async function seed(client, opts = {}) {
           );
         }
       }
+      resumenDemo = await seedDemo(client, { env, warn, rsId });
     }
     await client.query("COMMIT");
+    return resumenDemo;
   } catch (err) {
     try {
       await client.query("ROLLBACK");

@@ -10,7 +10,8 @@ const demo = process.env.SEED_DEMO === "true";
 let client;
 try {
   client = await conectar(process.env.DATABASE_URL);
-  await seed(client, { demo });
+  const resumen = await seed(client, { demo });
+  if (resumen) console.log("Demo:", JSON.stringify(resumen));
   console.log(`Seed completado${demo ? " (con datos demo)" : ""}.`);
   await client.end();
 } catch (err) {
