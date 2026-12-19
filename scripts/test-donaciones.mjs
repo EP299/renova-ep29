@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate } from "./lib/db.mjs";
-import { puedeAportar, registrarAporte, montoFondeado, metaUsdc, reservarAporte, confirmarAporte, marcarAporteFallido, reconciliarPendientes } from "../src/lib/dominio/donaciones.ts";
+import { puedeAportar, registrarAporte, montoFondeado, metaUsdc, reservarAporte, confirmarAporte, marcarAporteFallido, reconciliarPendientes, registrarAceptacionFondo } from "../src/lib/dominio/donaciones.ts";
 import { puedeDonar } from "../src/lib/dominio/donadores.ts";
 import { montoFondeado as fondeadoCop } from "../src/lib/dominio/campanas.ts";
 
@@ -150,6 +150,13 @@ await check("reconciliar: exitosa confirma, fallida y 404 viejo -> fallido, reci
   eq(await estAp("R_404_NUEVO"), "pendiente", "nuevo"); eq(await estAp("R_RECIENTE"), "pendiente", "reciente");
   const r2 = await reconciliarPendientes(client, async (h) => red[h]);
   eq(r2.confirmados, 0, "idempotente");
+});
+await check("registrarAceptacionFondo inserta una sola fila de auditoría por aporte", async () => {
+  const ap = await reservarAporte(client, { campanaId: await campana(), donadorId: d1.id, monto: 1, txHash: "ACEPTA1", anonimo: false });
+  eq(await registrarAceptacionFondo(client, ap.id, ud.id), true, "primera");
+  eq(await registrarAceptacionFondo(client, ap.id, ud.id), false, "repetida");
+  const n = (await pg.query("SELECT count(*)::int n FROM auditoria WHERE accion='acepta_fondo_rs' AND entidad='aporte' AND entidad_id=$1 AND usuario_id=$2", [ap.id, ud.id])).rows[0].n;
+  eq(n, 1, "filas");
 });
 
 for (const [ok, n] of res) console.log(`${ok ? "OK  " : "FALLA"} ${n}`);

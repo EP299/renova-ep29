@@ -6,6 +6,7 @@ import { firmarConWallet, post } from "../habilitacion/firmar";
 export default function Donar({ campanaId, restante }: { campanaId: string; restante: number }) {
   const [monto, setMonto] = useState("");
   const [anonimo, setAnonimo] = useState(false);
+  const [acepta, setAcepta] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [paso, setPaso] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +17,7 @@ export default function Donar({ campanaId, restante }: { campanaId: string; rest
   async function confirmar(signedXdr: string, n: number) {
     setPaso("Enviando a la red…");
     try {
-      const c = await post("/api/aportes/confirmar", { campanaId, monto: n, anonimo, signedXdr });
+      const c = await post("/api/aportes/confirmar", { campanaId, monto: n, anonimo, signedXdr, aceptaFondoRS: acepta });
       setFirmado(null);
       setHash(String(c.hash));
     } catch (err) {
@@ -44,11 +45,12 @@ export default function Donar({ campanaId, restante }: { campanaId: string; rest
     const n = Number(monto);
     if (!Number.isFinite(n) || n <= 0) return setError("Ingresa un monto mayor que cero.");
     if (n > restante) return setError(`El monto no puede superar lo que falta (${restante} USDC).`);
+    if (!acepta) return setError("Debes aceptar el destino de los fondos no liberados.");
     setCargando(true);
     setError(null);
     try {
       setPaso("Preparando el aporte…");
-      const p = await post("/api/aportes/preparar", { campanaId, monto: n, anonimo });
+      const p = await post("/api/aportes/preparar", { campanaId, monto: n, anonimo, aceptaFondoRS: acepta });
       setPaso("Firma el aporte en tu wallet…");
       const signedXdr = await firmarConWallet(String(p.xdr));
       await confirmar(signedXdr, n);
@@ -93,7 +95,16 @@ export default function Donar({ campanaId, restante }: { campanaId: string; rest
         Aportar de forma anónima
       </label>
       <p className="text-xs text-slate-500">Tu nombre no se mostrará en vistas públicas; la plataforma y el equipo de Renova sí conocen tu aporte.</p>
-      <button type="submit" disabled={cargando || firmado !== null} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60">
+      <div role="note" className="rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
+        <p>
+          <strong>Antes de aportar:</strong> si esta campaña se cancela o no alcanza su meta antes del plazo, los fondos que no se hayan liberado NO se devuelven. Pasan al Fondo de Reciclando Sonrisas para financiar otras campañas. Los fondos ya liberados a hitos aprobados no cambian. Te informaremos dónde fueron, con el hash de la transacción.
+        </p>
+        <label className="mt-3 flex items-center gap-2 font-medium">
+          <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} required />
+          Entiendo y acepto
+        </label>
+      </div>
+      <button type="submit" disabled={cargando || firmado !== null || !acepta} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60">
         {cargando ? paso || "Procesando…" : "Aportar"}
       </button>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

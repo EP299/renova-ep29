@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { conConexion } from "@/lib/dominio/campanas-db";
 import { donadorDeUsuario } from "@/lib/dominio/donadores";
-import { ErrorAporte, confirmarAporte, marcarAporteFallido, reservarAporte } from "@/lib/dominio/donaciones";
+import { ErrorAporte, confirmarAporte, marcarAporteFallido, registrarAceptacionFondo, reservarAporte } from "@/lib/dominio/donaciones";
 import { ErrorXdr, montoAStroops, stroopsAMonto } from "@/lib/stellar/xdr-escrow";
 import { enviarFirmada, esUUID, respuestaGenerica } from "@/lib/trustless/enviar";
 import { validarXdrAporte } from "../validar";
@@ -20,6 +20,7 @@ export async function POST(req: Request) {
     const campanaId = esUUID(body?.campanaId) ? body.campanaId : null;
     if (!campanaId) return Response.json({ error: "Campaña no válida." }, { status: 400 });
     const c = (await db().query("SELECT escrow_id FROM campana WHERE id = $1", [campanaId])).rows[0];
+    if (body?.aceptaFondoRS !== true) return Response.json({ error: "Debes aceptar el destino de los fondos no liberados." }, { status: 400 });
     if (!c) return Response.json({ error: "Campaña no encontrada." }, { status: 404 });
     if (!c.escrow_id) return Response.json({ error: "La campaña aún no tiene escrow." }, { status: 409 });
     const anonimo = body?.anonimo === true;
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
 
     // 2) Reservar como 'pendiente' ANTES de enviar (bajo bloqueo de la campaña).
     const r = await conConexion((e) => reservarAporte(e, { campanaId, donadorId: d.id, monto, txHash, anonimo }));
+    await conConexion((e) => registrarAceptacionFondo(e, r.id, u.id));
     if (r.estado === "confirmado") return Response.json({ ok: true, hash: txHash, repetido: true });
 
     // 3) Enviar; si falla, Horizon decide si en realidad ya quedó en la red.

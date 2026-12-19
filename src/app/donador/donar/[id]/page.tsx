@@ -43,6 +43,9 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       </div>
       <section className="mt-8 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
         <h2 className="font-semibold">Antes de aportar (red de pruebas)</h2>
+        <p className="mt-1 mb-2 rounded border border-amber-400 bg-amber-50 p-2 text-amber-950">
+          Si la campaña se cancela o no alcanza su meta, los fondos no liberados NO se devuelven: pasan al Fondo de Reciclando Sonrisas para financiar otras campañas. Deberás aceptarlo antes de aportar.
+        </p>
         <ul className="mt-1 list-disc pl-5">
           <li>Tu wallet necesita XLM de prueba para las comisiones.</li>
           <li>Necesita la trustline de USDC y saldo USDC de prueba: puedes pedirlo en <a href="https://faucet.circle.com" target="_blank" rel="noreferrer" className="text-emerald-700 underline">faucet.circle.com</a>.</li>

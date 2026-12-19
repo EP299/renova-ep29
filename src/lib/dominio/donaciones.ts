@@ -272,6 +272,21 @@ export async function reconciliarPendientes(
   return r;
 }
 
+/**
+ * Deja constancia (auditoría) de que el donador aceptó, antes de firmar, que los fondos no liberados
+ * de una campaña cancelada o sin meta pasan al Fondo de RS. Idempotente por aporte. Devuelve true si insertó.
+ */
+export async function registrarAceptacionFondo(ex: Ejecutor, aporteId: string, usuarioId: string): Promise<boolean> {
+  const r = await ex.query(
+    `INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id)
+     SELECT $2, 'acepta_fondo_rs', 'aporte', $1
+      WHERE NOT EXISTS (SELECT 1 FROM auditoria WHERE accion = 'acepta_fondo_rs' AND entidad = 'aporte' AND entidad_id = $1)
+     RETURNING id`,
+    [aporteId, usuarioId],
+  );
+  return Boolean(r.rows[0]);
+}
+
 /** Aporte con ese hash (cualquier estado), para reintentos. */
 export async function aportePorHash(ex: Ejecutor, txHash: string) {
   const r = await ex.query("SELECT id, campana_id, donador_id, monto_usdc, anonimo, estado FROM aporte WHERE tx_hash = $1", [txHash]);
