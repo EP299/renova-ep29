@@ -9,5 +9,13 @@ export const ACCIONES_GRUPO: Accion[] = [
 export const ACCIONES_RS: Accion[] = [
   { href: "/rs/cursos", titulo: "Cursos de fortalecimiento", detalle: "Marcar los cursos completados por cada grupo" },
   { href: "/rs/habilitacion", titulo: "Habilitación", detalle: "Aprobar grupos y emitir el Sello Renova" },
+  { href: "/rs/evidencias", titulo: "Evidencias", detalle: "Revisar las evidencias de cada hito" },
   { href: "/rs/campanas", titulo: "Campañas", detalle: "Revisar, aprobar o devolver campañas" },
+];
+
+export const ACCIONES_ADMIN: Accion[] = [
+  { href: "/admin/usuarios", titulo: "Usuarios y roles", detalle: "Activar, desactivar y cambiar roles" },
+  { href: "/admin/cursos", titulo: "Catálogo de cursos", detalle: "Configurar los cursos de fortalecimiento" },
+  { href: "/admin/auditoria", titulo: "Auditoría", detalle: "Últimos cambios registrados" },
+  ...ACCIONES_RS,
 ];
