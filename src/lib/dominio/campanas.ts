@@ -4,7 +4,7 @@ export type Ejecutor = { query: (sql: string, params?: unknown[]) => Promise<{ r
 
 export type Estado =
   | "borrador" | "subida" | "en_revision" | "corregida" | "aprobada"
-  | "publicada" | "en_ejecucion" | "completada" | "rechazada" | "cancelada";
+  | "publicada" | "en_ejecucion" | "completada" | "rechazada" | "descartada" | "cancelada";
 export type Actor = "grupo" | "rs";
 
 export class ErrorDominio extends Error {}
@@ -18,14 +18,19 @@ export type CampanaInput = {
   hitos: { descripcion: string; monto: number }[];
 };
 
-export const ESTADOS_EDITABLES: Estado[] = ["borrador", "subida", "corregida"];
+// SRS v0.3: "rechazada" es devolución con observaciones y el grupo puede editar y reenviar.
+export const ESTADOS_EDITABLES: Estado[] = ["borrador", "subida", "rechazada"];
+
+export const PLAZO_MAX_DIAS = 180;
 
 // Tabla de transiciones (SRS 6.2): [desde][hacia] = actor permitido.
+// aprobada→publicada (RS) se hace con publicarCampana (necesita plazo y tasa), no con cambiarEstado.
 export const TRANSICIONES: Partial<Record<Estado, Partial<Record<Estado, Actor>>>> = {
   borrador: { subida: "grupo" },
   subida: { en_revision: "grupo" },
-  en_revision: { corregida: "rs", aprobada: "rs", rechazada: "rs" },
-  corregida: { en_revision: "grupo" },
+  en_revision: { aprobada: "rs", rechazada: "rs", descartada: "rs" },
+  rechazada: { corregida: "grupo" },
+  corregida: { aprobada: "rs", rechazada: "rs", descartada: "rs" },
 };
 
 const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
@@ -173,10 +178,10 @@ export async function cambiarEstado(
   if (!permitido) throw new ErrorDominio(`Transición no permitida: ${actual} → ${nuevo}.`);
   if (permitido !== actor) throw new ErrorDominio(`Solo ${permitido === "rs" ? "Renova (revisión)" : "el grupo"} puede pasar de ${actual} a ${nuevo}.`);
   const com = (comentario ?? "").trim();
-  if ((nuevo === "corregida" || nuevo === "rechazada") && !com)
-    throw new ErrorDominio(nuevo === "corregida" ? "Las observaciones son obligatorias al devolver la campaña." : "El motivo es obligatorio al rechazar la campaña.");
+  if ((nuevo === "rechazada" || nuevo === "descartada") && !com)
+    throw new ErrorDominio(nuevo === "rechazada" ? "Las observaciones son obligatorias al devolver la campaña." : "El motivo es obligatorio al descartar la campaña.");
   if (com.length > 2000) throw new ErrorDominio("El comentario no puede superar 2000 caracteres.");
-  if (actual === "borrador" && nuevo === "subida") {
+  if ((actual === "borrador" && nuevo === "subida") || (actual === "rechazada" && nuevo === "corregida")) {
     const errs = validarParaSubir(await cargarEntrada(db, campanaId), await presupuestoMinimo(db));
     if (errs.length) throw new ErrorDominio(errs.join(" "));
   }
@@ -188,19 +193,59 @@ export async function cambiarEstado(
   if (nuevo === "aprobada") await alAprobar(campanaId);
 }
 
-/** Atajo del grupo: valida y lleva la campaña a en_revision (borrador→subida→en_revision, o corregida→en_revision). */
+/** Atajo del grupo: valida y envía (borrador→subida→en_revision, o rechazada→corregida). */
 export async function enviarARevision(db: Ejecutor, campanaId: string, usuarioId: string): Promise<void> {
   const c = await db.query("SELECT estado FROM campana WHERE id = $1", [campanaId]);
   const estado = c.rows[0]?.estado as Estado | undefined;
   if (!estado) throw new ErrorDominio("Campaña no encontrada.");
+  if (estado === "rechazada") {
+    await cambiarEstado(db, campanaId, "corregida", "grupo", usuarioId);
+    return;
+  }
   if (estado === "borrador") await cambiarEstado(db, campanaId, "subida", "grupo", usuarioId);
-  if (estado === "borrador" || estado === "subida" || estado === "corregida") {
-    if (estado === "corregida") {
-      const errs = validarParaSubir(await cargarEntrada(db, campanaId), await presupuestoMinimo(db));
-      if (errs.length) throw new ErrorDominio(errs.join(" "));
-    }
+  if (estado === "borrador" || estado === "subida") {
     await cambiarEstado(db, campanaId, "en_revision", "grupo", usuarioId);
     return;
   }
   throw new ErrorDominio(`No se puede enviar a revisión desde el estado "${estado}".`);
+}
+
+/** RF-26: RS publica una campaña aprobada, fija el plazo de financiación y congela la tasa COP/USDC. */
+export async function publicarCampana(db: Ejecutor, campanaId: string, rsUsuarioId: string, plazoFinanciacion: Date): Promise<void> {
+  if (!(plazoFinanciacion instanceof Date) || Number.isNaN(plazoFinanciacion.getTime()))
+    throw new ErrorDominio("El plazo de financiación no es una fecha válida.");
+  const ahora = Date.now();
+  if (plazoFinanciacion.getTime() <= ahora) throw new ErrorDominio("El plazo de financiación debe ser una fecha futura.");
+  if (plazoFinanciacion.getTime() > ahora + PLAZO_MAX_DIAS * 86400000)
+    throw new ErrorDominio(`El plazo de financiación no puede superar ${PLAZO_MAX_DIAS} días.`);
+  const c = await db.query("SELECT estado FROM campana WHERE id = $1", [campanaId]);
+  if (!c.rows[0]) throw new ErrorDominio("Campaña no encontrada.");
+  if (c.rows[0].estado !== "aprobada") throw new ErrorDominio(`Solo se puede publicar una campaña aprobada (estado actual: "${c.rows[0].estado}").`);
+  const t = await db.query("SELECT valor FROM parametro WHERE clave = 'tasa_cop_usdc'");
+  const tasa = Number(t.rows[0]?.valor);
+  if (!Number.isFinite(tasa) || tasa <= 0) throw new ErrorDominio("No hay una tasa COP/USD vigente configurada.");
+  await conTx(db, async () => {
+    const u = await db.query(
+      "UPDATE campana SET estado='publicada', publicada_en=now(), plazo_financiacion=$2, tasa_cop_usdc=$3 WHERE id=$1 AND estado='aprobada' RETURNING id",
+      [campanaId, plazoFinanciacion.toISOString(), tasa],
+    );
+    if (!u.rows[0]) throw new ErrorDominio("La campaña cambió de estado; recarga e intenta de nuevo.");
+    await db.query("INSERT INTO historial_estado (campana_id, estado_anterior, estado_nuevo, comentario, usuario_id) VALUES ($1,'aprobada','publicada',NULL,$2)", [campanaId, rsUsuarioId]);
+  });
+}
+
+/** Aportes confirmados en COP equivalentes. TODO(donaciones): sumar aporte confirmado cuando exista el flujo de donar. */
+export async function montoFondeado(db: Ejecutor, campanaId: string): Promise<number> {
+  void db; void campanaId;
+  return 0;
+}
+
+/** Listado público: solo publicada y en_ejecucion; nunca datos de contacto. */
+export async function listarCampanasPublicas(db: Ejecutor) {
+  const r = await db.query(
+    `SELECT c.id, c.titulo, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, g.nombre_organizacion
+     FROM campana c JOIN grupo g ON g.id = c.grupo_id
+     WHERE c.estado IN ('publicada','en_ejecucion') ORDER BY c.publicada_en DESC NULLS LAST`,
+  );
+  return r.rows;
 }

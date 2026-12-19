@@ -90,6 +90,14 @@ await db.query("INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash)
 
 await debeFallar("wallet duplicada falla", "23505", "INSERT INTO usuario (rol, wallet, nombre) VALUES ('rs','GTESTADMINAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','x')");
 await debeFallar("estado invalido en campana falla", "23514", "UPDATE campana SET estado = 'inventado' WHERE id = $1", [cam]);
+await check("estado 'descartada' es aceptado", async () => {
+  await db.query("UPDATE campana SET estado = 'descartada' WHERE id = $1", [cam]);
+  await db.query("UPDATE campana SET estado = 'borrador' WHERE id = $1", [cam]);
+});
+await check("campana tiene plazo_financiacion y tasa_cop_usdc", async () => {
+  const { rows } = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='campana' AND column_name IN ('plazo_financiacion','tasa_cop_usdc')");
+  eq(rows.length, 2, "columnas");
+});
 await debeFallar("hito con monto <= 0 falla", "23514", "INSERT INTO hito (campana_id, orden, descripcion, monto) VALUES ($1,2,'h',0)", [cam]);
 await debeFallar("hito con orden duplicado falla", "23505", "INSERT INTO hito (campana_id, orden, descripcion, monto) VALUES ($1,1,'h',10)", [cam]);
 await debeFallar("aporte con tx_hash duplicado falla", "23505", "INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash) VALUES ($1,$2,1,'TX1')", [cam, dnId]);
