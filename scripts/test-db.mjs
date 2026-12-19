@@ -94,6 +94,18 @@ await check("estado 'descartada' es aceptado", async () => {
   await db.query("UPDATE campana SET estado = 'descartada' WHERE id = $1", [cam]);
   await db.query("UPDATE campana SET estado = 'borrador' WHERE id = $1", [cam]);
 });
+await check("tasa_cop_usdc se puede fijar mientras no hay escrow", async () => {
+  await db.query("UPDATE campana SET tasa_cop_usdc = 4000 WHERE id = $1", [cam]);
+  await db.query("UPDATE campana SET tasa_cop_usdc = 4100 WHERE id = $1", [cam]);
+});
+await check("escrow_id + tasa en el mismo UPDATE es válido (registrarEscrow)", async () => {
+  await db.query("UPDATE campana SET escrow_id = 'CESCROWTASA', tasa_cop_usdc = 4200 WHERE id = $1", [cam]);
+});
+await debeFallar("tasa_cop_usdc no cambia con escrow_id", "23514", "UPDATE campana SET tasa_cop_usdc = 5000 WHERE id = $1", [cam]);
+await check("otras columnas siguen editables con escrow_id y la tasa se conserva", async () => {
+  await db.query("UPDATE campana SET titulo = 'otro', tasa_cop_usdc = 4200 WHERE id = $1", [cam]);
+  eq(Number((await db.query("SELECT tasa_cop_usdc t FROM campana WHERE id = $1", [cam])).rows[0].t), 4200, "tasa");
+});
 await check("campana tiene plazo_financiacion y tasa_cop_usdc", async () => {
   const { rows } = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='campana' AND column_name IN ('plazo_financiacion','tasa_cop_usdc')");
   eq(rows.length, 2, "columnas");
