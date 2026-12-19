@@ -91,3 +91,46 @@ export async function transparenciaCampana(ex: Consulta, campanaId: string): Pro
     aportes,
   };
 }
+
+// ---- Vista de RS (RF-39) ----
+// Se calcula con la misma función que la página pública de cada campaña, para que los totales coincidan siempre.
+
+export type FilaCampana = { id: string; titulo: string; organizacion: string; estado: string; recibido: number; liberado: number | null; pendiente: number | null };
+export type FilaDonador = { donador: string; verificacion: string; aportes: number; total: number; campanas: number };
+export type SeguimientoRS = {
+  campanas: FilaCampana[];
+  donadores: FilaDonador[];
+  /** Sumas en USDC; liberado/pendiente solo suman campañas con tasa congelada (sinTasa cuenta las que no). */
+  totales: { recibido: number; liberado: number; pendiente: number; sinTasa: number };
+};
+
+export async function seguimientoDonaciones(ex: Consulta): Promise<SeguimientoRS> {
+  const ids = (await ex.query(
+    `SELECT c.id FROM campana c WHERE c.estado = ANY($1::text[]) ORDER BY c.titulo`, [ESTADOS_TRANSPARENCIA],
+  )).rows.map((r) => r.id as string);
+  const ts = (await Promise.all(ids.map((id) => transparenciaCampana(ex, id)))).filter((t): t is Transparencia => t !== null);
+  const campanas: FilaCampana[] = ts.map((t) => ({
+    id: t.id, titulo: t.titulo, organizacion: t.organizacion, estado: t.estado,
+    recibido: t.recibido, liberado: t.liberado, pendiente: t.pendiente,
+  }));
+  const totales = {
+    recibido: campanas.reduce((s, c) => s + c.recibido, 0),
+    liberado: campanas.reduce((s, c) => s + (c.liberado ?? 0), 0),
+    pendiente: campanas.reduce((s, c) => s + (c.pendiente ?? 0), 0),
+    sinTasa: campanas.filter((c) => c.liberado == null).length,
+  };
+  // Por donador: solo aportes confirmados a campañas públicas (las mismas que suman en los totales).
+  const rd = await ex.query(
+    `SELECT d.nombre_o_razon_social AS donador, d.estado_verificacion AS verificacion,
+            COUNT(*) AS aportes, SUM(a.monto_usdc) AS total, COUNT(DISTINCT a.campana_id) AS campanas
+       FROM aporte a JOIN donador d ON d.id = a.donador_id JOIN campana c ON c.id = a.campana_id
+      WHERE a.estado = 'confirmado' AND c.estado = ANY($1::text[])
+      GROUP BY d.id ORDER BY SUM(a.monto_usdc) DESC`,
+    [ESTADOS_TRANSPARENCIA],
+  );
+  const donadores: FilaDonador[] = rd.rows.map((f) => ({
+    donador: f.donador as string, verificacion: f.verificacion as string,
+    aportes: Number(f.aportes), total: Number(f.total), campanas: Number(f.campanas),
+  }));
+  return { campanas, donadores, totales };
+}

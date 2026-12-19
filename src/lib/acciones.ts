@@ -7,6 +7,7 @@ export const ACCIONES_GRUPO: Accion[] = [
 ];
 
 export const ACCIONES_RS: Accion[] = [
+  { href: "/rs/seguimiento", titulo: "Seguimiento", detalle: "Pendientes y donaciones recibidas, liberadas y por liberar" },
   { href: "/rs/cursos", titulo: "Cursos de fortalecimiento", detalle: "Marcar los cursos completados por cada grupo" },
   { href: "/rs/habilitacion", titulo: "Habilitación", detalle: "Aprobar grupos y emitir el Sello Renova" },
   { href: "/rs/evidencias", titulo: "Evidencias", detalle: "Revisar las evidencias de cada hito" },
