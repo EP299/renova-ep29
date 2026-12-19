@@ -17,6 +17,7 @@
     "test:habilitacion": "node scripts/test-habilitacion.mjs",
     "test:habilitacion:stellar": "node scripts/test-habilitacion-stellar.mjs",
     "test:donadores": "node scripts/test-donadores.mjs",
+    "test:aportes": "node scripts/test-aportes.mjs",
     "test:evidencias": "node scripts/test-evidencias.mjs",
     "test:admin": "node scripts/test-admin.mjs"
   },
