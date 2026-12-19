@@ -5,8 +5,9 @@
 | Proyecto | Renova, programa de fortalecimiento y financiamiento de grupos beneficiarios |
 | Cliente / fundación | Reciclando Sonrisas (RS), Atlántico, Colombia |
 | Reto | Reto Renova · Bloque Solidario (QuillaBlocks), testnet de Stellar |
-| Versión | 0.1 (borrador para hackathon) |
+| Versión | 0.2 (borrador para hackathon) |
 | Fecha | 2026-12-19 |
+| Fuente adicional | Presentación institucional de Reciclando Sonrisas |
 | Estado | Borrador. Los puntos marcados como **(propuesto)** son propuestas del equipo, no requisitos de la fundación. |
 
 ---
@@ -55,10 +56,14 @@ Todo el sistema opera sobre **Stellar testnet**. No se contempla mainnet.
 | Hash SHA-256 | Huella digital de un archivo de evidencia, usada para verificar que no fue alterado. |
 | PII | Información personal identificable (nombres, documentos de identidad, teléfonos, rostros identificables, etc.). |
 | Testnet | Red de pruebas de Stellar. Los fondos no tienen valor real. |
+| Línea temática | Área en la que se agrupa un grupo o una campaña: conservación, economía circular, turismo sostenible o desarrollo territorial (propuesto). |
+| ODS | Objetivos de Desarrollo Sostenible. La fundación contribuye a los ODS 4, 11, 12, 13 y 17 (propuesto). |
+| Portafolio del grupo | Perfil del grupo con descripción, línea temática, logo, fotos sin PII e historia de impacto (propuesto; RF-43). |
 
 ### 1.4 Referencias
 
 - Reto Renova · Bloque Solidario (`Reto Renova - Bloque Solidario.pdf`, en la carpeta del proyecto).
+- Presentación institucional de Reciclando Sonrisas (provista por la fundación).
 - Documentación de Stellar: developers.stellar.org.
 - Documentación de Trustless Work: docs.trustlesswork.com.
 - Stellar Laboratory (cuentas y transacciones de prueba): lab.stellar.org.
@@ -102,6 +107,19 @@ Stack propuesto (propuesto): Next.js, TypeScript, Tailwind CSS desplegados en Ra
 - Los cursos son checklists. No hay contenido educativo dentro de la plataforma.
 - Las evidencias fotográficas se gestionan con la política de privacidad de la sección RNF-02.
 
+### 2.5 Alineación con la presentación de la fundación (propuesto)
+
+La presentación institucional de RS describe la "Plataforma Digital RENOVA" con tres módulos y una teoría de cambio. La tabla relaciona cada elemento con los requisitos de este SRS.
+
+| Elemento de la presentación | Requisitos del SRS | Cobertura |
+|---|---|---|
+| Módulo 1: Repositorio de portafolio e identidad | RF-43, RF-44 | Nuevo: perfil de portafolio del grupo y descarga en PDF. |
+| Módulo 2: Banco de proyectos estructurados | RF-45, RF-46; RF-18 a RF-26 | RF-18 a RF-26 ya cubren campañas, validaciones y aprobación. RF-45 y RF-46 son nuevos. |
+| Módulo 3: Tablero financiero | RF-37 a RF-39; RF-47 | Los fondos por campaña ya están en RF-37 a RF-39. RF-47 agrega una vista simple para el grupo. |
+| Teoría de cambio: diagnóstico, formación práctica, herramientas MVP, articulación y sostenibilidad | RF-07 a RF-10; RF-48 | RF-07 a RF-10 cubren la formación (checklist de cursos). RF-48 agrega el diagnóstico inicial. |
+
+La presentación no menciona Stellar ni escrows. Este SRS mantiene a RS como aprobador de habilitaciones, campañas y hitos, porque el reto exige que la fundación demuestre que cada peso se ejecutó.
+
 ---
 
 ## 3. Requisitos funcionales
@@ -115,7 +133,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | RF-01 | El administrador crea, desactiva y asigna roles a usuarios. | Must | Un usuario con rol Admin cambia el rol de una cuenta; el cambio se refleja en el siguiente inicio de sesión y el acceso a rutas se ajusta. |
 | RF-02 | Las cuentas de RS y administrador se precrean (seed o panel de Admin). | Must | Sin autoregistro para esos roles: un intento de registro con rol RS o Admin es rechazado. |
 | RF-03 | Inicio de sesión con wallet Stellar (propuesto). | Must | El usuario conecta Freighter o Varial, firma un mensaje de desafío y accede. Una sesión sin firma válida no accede a rutas privadas. |
-| RF-04 | Registro de grupo beneficiario y de donador externo con wallet. | Must | Tras el primer inicio de sesión, el usuario completa un perfil mínimo (nombre de organización o persona, contacto). El perfil se guarda solo en PostgreSQL. |
+| RF-04 | Registro de grupo beneficiario y de donador externo con wallet. | Must | Tras el primer inicio de sesión, el usuario completa un perfil mínimo (nombre de organización o persona, contacto). El perfil se guarda solo en PostgreSQL. El perfil de portafolio de RF-43 amplía este perfil mínimo (propuesto). |
 | RF-05 | RS verifica a un donador externo antes de que pueda donar (propuesto). | Must | Un donador en estado "pendiente" no puede aportar; RS lo cambia a "verificado" y el sistema permite aportar. Queda registrado quién y cuándo verificó. |
 | RF-06 | El administrador configura parámetros: lista de cursos, presupuesto mínimo y moneda de referencia. | Must | Cambiar la lista de cursos actualiza el checklist de los grupos sin modificar código. |
 
@@ -185,6 +203,17 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 |---|---|---|---|
 | RF-42 | El sistema registra las acciones de aprobación (cursos, habilitación, campañas, evidencias, verificación de donadores) con usuario y fecha. | Should | Cada acción de RS aparece en el registro de auditoría del administrador. |
 
+### 3.8 Autonomía y portafolio del grupo
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-43 | El grupo mantiene un perfil de portafolio e identidad (descripción, línea temática, logo, fotos sin PII e historia de impacto), editable por él mismo (propuesto). | Should | El grupo edita su perfil sin intervención de RS. Los datos personales solo se guardan off-chain. |
+| RF-44 | El grupo descarga su portafolio en PDF (propuesto). | Could | El PDF contiene los datos del perfil de RF-43. |
+| RF-45 | Cada campaña puede asociarse a una línea temática y a uno o más ODS (propuesto). | Should | Los campos son opcionales. La línea temática y los ODS son visibles en la página pública de la campaña. |
+| RF-46 | El grupo exporta la propuesta de campaña (meta, presupuesto, entregables e hitos) en PDF para usarla en convocatorias externas (propuesto). | Could | El PDF muestra meta, presupuesto, entregables e hitos de la campaña. |
+| RF-47 | Vista financiera simple para el grupo: recibido, liberado y pendiente por campaña. Se apoya en RF-37. No es contabilidad, que sigue fuera de alcance (propuesto). | Could | Los montos coinciden con los de RF-37 y solo muestran datos de la plataforma. |
+| RF-48 | RS carga un diagnóstico inicial del grupo (formulario corto de capacidades y brechas) al inicio del fortalecimiento (propuesto). | Could | El diagnóstico queda asociado al grupo y registra quién lo cargó y cuándo. |
+
 ---
 
 ## 4. Requisitos no funcionales
@@ -231,6 +260,9 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 | Certificado de donación | Off-chain (PDF). Referencia al hash de transacción. | aporte, hash, fecha, emisor | Emitido por RS (RF-36). |
 | Donación en especie | Off-chain | campaña, descripción, valor estimado, estado | Opcional (RF-27). No es on-chain. |
 | Registro de auditoría | Off-chain | acción, usuario, fecha, entidad | Propuesto (RF-42). |
+| Portafolio del grupo | Off-chain | id, grupo, descripción, línea temática, logo, fotos, historia de impacto | Propuesto (RF-43). Sin PII en fotos (RNF-02). |
+| Línea temática y ODS de campaña | Off-chain | campaña, línea temática, ODS | Propuesto (RF-45). Campos opcionales. |
+| Diagnóstico del grupo | Off-chain | id, grupo, capacidades, brechas, fecha, responsable RS | Propuesto (RF-48). |
 
 ---
 
@@ -351,6 +383,12 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | Transparencia | RF-40 Enlaces a transacciones | V | V | V | V | V |
 | Transparencia | RF-41 Exportar CSV | — | V | — | — | — |
 | Auditoría | RF-42 Registro de auditoría | V | — | — | — | — |
+| Autonomía | RF-43 Portafolio e identidad del grupo | V | V | C | — | V |
+| Autonomía | RF-44 Descargar portafolio en PDF | — | — | C | — | — |
+| Autonomía | RF-45 Línea temática y ODS de campaña | — | V | C | — | V |
+| Autonomía | RF-46 Exportar propuesta de campaña en PDF | — | V | C | — | — |
+| Autonomía | RF-47 Vista financiera simple del grupo | V | V | V | — | — |
+| Autonomía | RF-48 Diagnóstico inicial del grupo | V | G | V | — | — |
 
 ---
 
@@ -364,12 +402,11 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 - Contratos Soroban propios. Se usa Trustless Work (propuesto).
 - Aplicación móvil nativa. Solo web responsiva.
 - Mensajería entre usuarios y notificaciones por correo o WhatsApp.
-- Gestión contable o tributaria de las organizaciones.
+- Gestión contable o tributaria de las organizaciones (RF-47 solo muestra montos de la plataforma).
 
 **Mejoras opcionales (Could, sin compromiso):**
 - Revisión de evidencia asistida por IA.
 - Visualización de equivalencia en COP para montos en USDC.
-- Perfil público de impacto por grupo beneficiario.
 
 ---
 
@@ -391,6 +428,21 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 14. **Donaciones en especie:** ¿se incluyen en la demo (opcional) y cómo se valoran?
 15. **Cursos:** ¿la lista final de cursos es exactamente marketing digital, formulación de proyectos y contabilidad, o habrá más?
 16. **Verificación de donadores:** ¿la verificación la hace RS dentro de la plataforma o fuera de ella, y la plataforma solo guarda el resultado?
+17. ¿RS espera los tres módulos de la plataforma (portafolio, banco de proyectos, tablero financiero) en esta entrega o solo el recorrido de donación?
+18. ¿Qué lugar tiene el diagnóstico inicial en el flujo y quién lo realiza?
+19. ¿Las cifras de impacto de la presentación (196 estrategias, 9.220 beneficios, 1.411 voluntarios, 20.159 kg, 1.905 árboles) se muestran en la plataforma y quién las mantiene actualizadas?
+20. ¿La lista de líneas temáticas y ODS es fija o configurable? Se sugiere configurable, ver RF-06.
+21. El mensaje de autonomía de la presentación contrasta con RS como aprobador: ¿qué acciones pueden pasar al grupo sin aprobación de RS?
+22. La presentación llama "Plataforma Digital RENOVA" a la plataforma y este SRS usa "Renova" para el programa: ¿se unifica el nombre?
+
+---
+
+## Historial de cambios
+
+| Versión | Cambios |
+|---|---|
+| 0.1 | Borrador inicial. |
+| 0.2 | Alineación con la presentación institucional (RF-43 a RF-48, sección 2.5, preguntas 17 a 22). |
 
 ---
 
