@@ -26,3 +26,15 @@ Ningún dato personal va a la blockchain: solo direcciones de wallet, montos, ha
 ## Estado
 
 En desarrollo durante el hackathon (19-20 de diciembre de 2026). Todo corre en testnet.
+
+## Despliegue
+
+Railway (proyecto `renova`): servicio web desde `main`, PostgreSQL y Railway Bucket. Demo en https://web-production-cd55dd7d.up.railway.app (salud: `/api/health`). Variables de entorno en `.env.example`.
+
+## Desarrollo local
+
+```bash
+npm install
+cp .env.example .env   # completar valores
+npm run dev
+```
