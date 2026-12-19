@@ -19,6 +19,7 @@ export const ACCIONES_ADMIN: Accion[] = [
   { href: "/admin/usuarios", titulo: "Usuarios y roles", detalle: "Activar, desactivar y cambiar roles" },
   { href: "/admin/cursos", titulo: "Catálogo de cursos", detalle: "Configurar los cursos de fortalecimiento" },
   { href: "/admin/auditoria", titulo: "Auditoría", detalle: "Últimos cambios registrados" },
+  { href: "/admin/parametros", titulo: "Parámetros", detalle: "Presupuesto mínimo y tasa COP/USDC" },
   ...ACCIONES_RS,
 ];
 
