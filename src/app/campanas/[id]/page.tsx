@@ -1,0 +1,60 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
+import { cop } from "@/app/grupo/campanas/comun";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function Contenido({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  // Sin datos de contacto: solo nombre de la organización y su wallet pública (para verificar el sello).
+  const c = (await db().query(
+    `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion,
+            g.nombre_organizacion, g.estado_habilitacion, u.wallet
+     FROM campana c JOIN grupo g ON g.id = c.grupo_id JOIN usuario u ON u.id = g.usuario_id
+     WHERE c.id = $1 AND c.estado IN ('publicada','en_ejecucion')`, [id],
+  )).rows[0];
+  if (!c) notFound();
+  const ent = (await db().query("SELECT descripcion FROM entregable WHERE campana_id=$1 ORDER BY id", [id])).rows;
+  const hit = (await db().query("SELECT orden, descripcion, monto FROM hito WHERE campana_id=$1 ORDER BY orden", [id])).rows;
+  const fondeado = await montoFondeado(db() as unknown as Ejecutor, id);
+  const pct = Math.min(100, Math.round((fondeado / Number(c.presupuesto)) * 100));
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
+      <Link href="/campanas" className="text-sm text-emerald-700 underline">← Todas las campañas</Link>
+      <div className="mt-2 flex items-center gap-3">
+        <h1 className="text-3xl font-bold">{c.titulo}</h1>
+        {c.estado === "en_ejecucion" && <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
+      </div>
+      <p className="mt-1 text-slate-600">
+        {c.nombre_organizacion}
+        {c.estado_habilitacion === "habilitado" && <> · <Link href={`/verificar?wallet=${encodeURIComponent(c.wallet)}`} className="text-emerald-700 underline">Verificar Sello Renova</Link></>}
+      </p>
+      <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
+      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-slate-500">Meta</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
+        <dt className="text-slate-500">Presupuesto</dt><dd>{cop(c.presupuesto)}</dd>
+        {c.plazo_financiacion && <><dt className="text-slate-500">Plazo de financiación</dt><dd>{new Date(c.plazo_financiacion).toLocaleDateString("es-CO")}</dd></>}
+      </dl>
+      <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-1 text-xs text-slate-500">{cop(fondeado)} de {cop(c.presupuesto)} ({pct}%)</p>
+      <h2 className="mt-6 text-lg font-semibold">Entregables</h2>
+      <ul className="list-disc pl-5 text-sm">{ent.map((e, i) => <li key={i}>{e.descripcion}</li>)}</ul>
+      <h2 className="mt-6 text-lg font-semibold">Hitos</h2>
+      <ol className="list-decimal pl-5 text-sm">{hit.map((h) => <li key={h.orden}>{h.descripcion}: {cop(h.monto)}</li>)}</ol>
+      {/* TODO: enlazar a /donador/donar/[id] cuando exista esa página. */}
+      <button type="button" disabled className="mt-8 cursor-not-allowed rounded-lg bg-slate-300 px-5 py-2.5 font-medium text-slate-600">Próximamente</button>
+    </main>
+  );
+}
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+}

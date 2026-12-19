@@ -1,5 +1,48 @@
-import Pendiente from "@/components/Pendiente";
+import { Suspense } from "react";
+import Link from "next/link";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { listarCampanasPublicas, montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
+import { cop } from "@/app/grupo/campanas/comun";
+
+async function Contenido() {
+  await connection();
+  const rows = await listarCampanasPublicas(db() as unknown as Ejecutor);
+  const fondeos = await Promise.all(rows.map((c) => montoFondeado(db() as unknown as Ejecutor, c.id)));
+  return (
+    <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-12">
+      <h1 className="text-3xl font-bold">Campañas</h1>
+      <p className="mt-2 text-slate-600">Campañas publicadas por organizaciones con Sello Renova.</p>
+      {rows.length === 0 && <p className="mt-8 text-slate-600">Aún no hay campañas publicadas.</p>}
+      <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+        {rows.map((c, i) => {
+          const pct = Math.min(100, Math.round((fondeos[i] / Number(c.presupuesto)) * 100));
+          return (
+            <li key={c.id}>
+              <Link href={`/campanas/${c.id}`} className="block rounded-xl border border-slate-200 p-5 hover:bg-slate-50">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-lg font-semibold">{c.titulo}</h2>
+                  {c.estado === "en_ejecucion" && <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
+                </div>
+                <p className="text-sm text-slate-500">{c.nombre_organizacion}</p>
+                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                  <dt className="text-slate-500">Meta</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
+                  <dt className="text-slate-500">Presupuesto</dt><dd>{cop(c.presupuesto)}</dd>
+                  {c.plazo_financiacion && <><dt className="text-slate-500">Plazo</dt><dd>{new Date(c.plazo_financiacion).toLocaleDateString("es-CO")}</dd></>}
+                </dl>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
+                </div>
+                <p className="mt-1 text-xs text-slate-500">{cop(fondeos[i])} de {cop(c.presupuesto)} ({pct}%)</p>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </main>
+  );
+}
 
 export default function Page() {
-  return <Pendiente titulo="Campañas" detalle="Campañas publicadas, con su avance y evidencias." />;
+  return <Suspense fallback={null}><Contenido /></Suspense>;
 }

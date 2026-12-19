@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 type Inicial = { id?: string; titulo: string; descripcion: string; meta: string; presupuesto: string; entregables: string[]; hitos: { descripcion: string; monto: string }[] };
 const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
 
-export default function FormularioCampana({ inicial, soloLectura }: { inicial: Inicial; soloLectura: boolean }) {
+export default function FormularioCampana({ inicial, soloLectura, reenvio }: { inicial: Inicial; soloLectura: boolean; reenvio?: boolean }) {
   const router = useRouter();
   const [f, setF] = useState<Inicial>(inicial);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +87,7 @@ export default function FormularioCampana({ inicial, soloLectura }: { inicial: I
       {!soloLectura && (
         <div className="flex flex-wrap gap-3">
           <button type="button" disabled={ocupado} onClick={() => enviar(false)} className="rounded-lg border border-slate-300 px-5 py-2.5 font-medium hover:bg-slate-50 disabled:opacity-50">Guardar borrador</button>
-          <button type="button" disabled={ocupado} onClick={() => enviar(true)} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">Subir y enviar a revisión</button>
+          <button type="button" disabled={ocupado} onClick={() => enviar(true)} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">{reenvio ? "Reenviar corregida" : "Subir y enviar a revisión"}</button>
         </div>
       )}
     </form>

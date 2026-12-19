@@ -7,10 +7,12 @@ const COLORES: Record<string, string> = {
   corregida: "bg-orange-100 text-orange-800",
   aprobada: "bg-emerald-100 text-emerald-800",
   rechazada: "bg-red-100 text-red-800",
+  descartada: "bg-slate-200 text-slate-600",
+  publicada: "bg-teal-100 text-teal-800",
 };
 const NOMBRES: Record<string, string> = {
-  borrador: "Borrador", subida: "Subida", en_revision: "En revisión", corregida: "Devuelta con observaciones",
-  aprobada: "Aprobada", rechazada: "Rechazada", publicada: "Publicada", en_ejecucion: "En ejecución",
+  borrador: "Borrador", subida: "Subida", en_revision: "En revisión", corregida: "Corregida (pendiente de aprobación)",
+  aprobada: "Aprobada", rechazada: "Rechazada (con observaciones)", descartada: "Descartada", publicada: "Publicada", en_ejecucion: "En ejecución",
   completada: "Completada", cancelada: "Cancelada",
 };
 export const nombreEstado = (e: string) => NOMBRES[e] ?? e;

@@ -37,7 +37,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <ul className="space-y-1 text-sm text-slate-600">
         {hist.map((h, i) => <li key={i}>{new Date(h.fecha).toLocaleString("es-CO")}: {h.estado_anterior ?? "—"} → {h.estado_nuevo}{h.comentario ? ` (${h.comentario})` : ""}</li>)}
       </ul>
-      {c.estado === "en_revision" && <AccionesRevision id={id} />}
+      {(c.estado === "en_revision" || c.estado === "corregida" || c.estado === "aprobada") && <AccionesRevision id={id} estado={c.estado} />}
     </main>
   );
 }

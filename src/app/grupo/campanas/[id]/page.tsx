@@ -21,7 +21,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const ent = (await db().query("SELECT descripcion FROM entregable WHERE campana_id=$1 ORDER BY id", [id])).rows;
   const hit = (await db().query("SELECT descripcion, monto FROM hito WHERE campana_id=$1 ORDER BY orden", [id])).rows;
   const hist = (await db().query("SELECT estado_anterior, estado_nuevo, comentario, fecha FROM historial_estado WHERE campana_id=$1 ORDER BY fecha DESC", [id])).rows;
-  const obs = c.estado === "corregida" ? hist.find((h) => h.estado_nuevo === "corregida" && h.comentario) : null;
+  const obs = c.estado === "rechazada" ? hist.find((h) => h.estado_nuevo === "rechazada" && h.comentario) : null;
   const editable = ESTADOS_EDITABLES.includes(c.estado as Estado);
 
   return (
@@ -31,11 +31,12 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <section className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">
           <p className="font-medium">Observaciones de Renova</p>
           <p className="mt-1 whitespace-pre-wrap">{obs.comentario}</p>
-          <p className="mt-2 text-xs">Corrige la campaña y vuelve a enviarla a revisión.</p>
+          <p className="mt-2 text-xs">Corrige la campaña y vuelve a enviarla (quedará pendiente de aprobación).</p>
         </section>
       )}
       <FormularioCampana
         soloLectura={!editable}
+        reenvio={c.estado === "rechazada"}
         inicial={{
           id, titulo: c.titulo, descripcion: c.descripcion ?? "", meta: String(Number(c.meta)), presupuesto: String(Number(c.presupuesto)),
           entregables: ent.length ? ent.map((e) => e.descripcion) : [""],
