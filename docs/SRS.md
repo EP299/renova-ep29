@@ -5,10 +5,10 @@
 | Proyecto | Renova, programa de fortalecimiento y financiamiento de grupos beneficiarios |
 | Cliente / fundación | Reciclando Sonrisas (RS), Atlántico, Colombia |
 | Reto | Reto Renova · Bloque Solidario (QuillaBlocks), testnet de Stellar |
-| Versión | 0.2 (borrador para hackathon) |
+| Versión | 0.3 (borrador para hackathon) |
 | Fecha | 2026-12-19 |
 | Fuente adicional | Presentación institucional de Reciclando Sonrisas |
-| Estado | Borrador. Los puntos marcados como **(propuesto)** son propuestas del equipo, no requisitos de la fundación. |
+| Estado | Borrador actualizado con las decisiones del issue #27 (BAKEKI) y correcciones de revisión. Los puntos marcados como **(propuesto)** siguen siendo propuestas del equipo, no requisitos de la fundación. |
 
 ---
 
@@ -41,8 +41,8 @@ Todo el sistema opera sobre **Stellar testnet**. No se contempla mainnet.
 | Curso (de fortalecimiento) | Módulo del checklist: marketing digital, formulación de proyectos o contabilidad. La lista es configurable. |
 | Sello Renova | Habilitación del grupo, representada como activo Stellar RENOVA (ver RF-10). |
 | Campaña | Proyecto del grupo con meta, presupuesto, entregables e hitos, sujeto a aprobación de RS. |
-| Meta | Monto total que el grupo busca recaudar para la campaña. |
-| Presupuesto mínimo | Monto mínimo que una campaña debe declarar. Valor configurable (propuesto; ver preguntas abiertas). |
+| Meta | Monto total que el grupo busca recaudar para la campaña. Se expresa en COP y su equivalencia operativa en USDC se calcula con la tasa COP/USD fijada al publicar. |
+| Presupuesto mínimo | Monto mínimo que una campaña debe declarar: $200.000 COP para el MVP, configurable por el administrador. |
 | Entregable | Resultado tangible que el grupo se compromete a producir con los fondos. |
 | Hito | Tramo de pago de la campaña, con monto y entregable asociado. Corresponde a un release del escrow. |
 | Evidencia | Foto o documento que el grupo sube para demostrar un hito. |
@@ -135,7 +135,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | RF-03 | Inicio de sesión con wallet Stellar (propuesto). | Must | El usuario conecta Freighter o Varial, firma un mensaje de desafío y accede. Una sesión sin firma válida no accede a rutas privadas. |
 | RF-04 | Registro de grupo beneficiario y de donador externo con wallet. | Must | Tras el primer inicio de sesión, el usuario completa un perfil mínimo (nombre de organización o persona, contacto). El perfil se guarda solo en PostgreSQL. El perfil de portafolio de RF-43 amplía este perfil mínimo (propuesto). |
 | RF-05 | RS verifica a un donador externo antes de que pueda donar (propuesto). | Must | Un donador en estado "pendiente" no puede aportar; RS lo cambia a "verificado" y el sistema permite aportar. Queda registrado quién y cuándo verificó. |
-| RF-06 | El administrador configura parámetros: lista de cursos, presupuesto mínimo y moneda de referencia. | Must | Cambiar la lista de cursos actualiza el checklist de los grupos sin modificar código. |
+| RF-06 | El administrador configura parámetros: lista de cursos, presupuesto mínimo y moneda de referencia. | Must | Cambiar la lista de cursos actualiza el checklist de los grupos sin modificar código. El presupuesto mínimo inicial del MVP es $200.000 COP y puede modificarse desde la configuración. |
 
 ### 3.2 Fortalecimiento
 
@@ -162,15 +162,15 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | ID | Requisito | Prioridad | Criterios de aceptación |
 |---|---|---|---|
 | RF-17 | Solo un grupo con Sello Renova vigente puede crear campañas. | Must | Un grupo sin sello ve el botón "Crear campaña" deshabilitado y el servidor rechaza la petición. |
-| RF-18 | El grupo crea una campaña con título, descripción, meta, presupuesto, entregables e hitos. | Must | Los campos obligatorios se validan al subir la campaña (RF-22). Se puede guardar como "Borrador" con campos incompletos. |
-| RF-19 | El presupuesto debe ser igual o mayor al presupuesto mínimo configurado. | Must | Un presupuesto menor al mínimo muestra error y la campaña no puede subirse (puede seguir como borrador). |
-| RF-20 | La suma de los montos de los hitos debe ser igual al presupuesto de la campaña. | Must | Ejemplo del caso real: 500.000 + 250.000 + 250.000 = 1.000.000 se acepta. Cualquier otra suma se rechaza con el total faltante o sobrante. |
-| RF-21 | El grupo edita la propuesta (entregables e hitos) mientras la campaña está en "Borrador", "Subida" o "Corregida". | Must | Los cambios se guardan y no se pierden al volver a la pantalla. Con la campaña en "En revisión" o "Aprobada", los campos están de solo lectura. |
-| RF-22 | El grupo sube la campaña (Borrador → Subida) y la envía a revisión (Subida → En revisión). | Must | Al subir se aplican todas las validaciones de RF-19 y RF-20; un borrador inválido no puede subirse. Un borrador es visible solo para su grupo, no para RS ni donadores. Cada cambio de estado queda registrado con fecha y usuario. |
-| RF-23 | RS aprueba, devuelve con observaciones o rechaza una campaña. | Must | Devolver cambia el estado a "Corregida" y guarda el comentario. Aprobar cambia a "Aprobada". Rechazar cambia a "Rechazada" y guarda el motivo. |
+| RF-18 | El grupo crea una campaña con título, descripción, meta, presupuesto, entregables e hitos. | Must | Los campos obligatorios se validan al subir la campaña (RF-22). El plazo de financiación lo fija RS al publicar (propuesto; RF-26). Se puede guardar como "Borrador" con campos incompletos. |
+| RF-19 | El presupuesto debe ser igual o mayor al presupuesto mínimo configurado. | Must | Para el MVP, el mínimo inicial es $200.000 COP; el administrador puede modificarlo. Un presupuesto menor al mínimo muestra error y la campaña no puede subirse (puede seguir como borrador). |
+| RF-20 | La suma de los montos de los hitos debe ser igual al presupuesto de la campaña. | Must | Ejemplo del caso real: 500.000 + 250.000 + 250.000 = 1.000.000 se acepta. Cualquier otra suma se rechaza con el total faltante o sobrante. La suma se valida en COP. Al convertir a USDC con la tasa congelada, la diferencia de redondeo se ajusta en el último hito (propuesto). |
+| RF-21 | El grupo edita la propuesta (entregables e hitos) mientras la campaña está en "Borrador", "Subida" o "Rechazada". | Must | Los cambios se guardan y no se pierden al volver a la pantalla. Cuando el grupo reenvía la versión corregida, la campaña pasa a "Corregida (pendiente de aprobación)" y queda pendiente de una nueva revisión de RS. En "En revisión", "Corregida (pendiente de aprobación)", "Aprobada" y "Descartada", los campos están de solo lectura. |
+| RF-22 | El grupo sube la campaña (Borrador → Subida) y la envía a revisión (Subida → En revisión). También puede reenviar una campaña corregida (Rechazada → Corregida (pendiente de aprobación)). | Must | Al subir o reenviar se aplican las validaciones de RF-19 y RF-20. Un borrador inválido no puede subirse. Un borrador es visible solo para su grupo, no para RS ni donadores. Cada cambio de estado queda registrado con fecha y usuario. |
+| RF-23 | RS aprueba, rechaza con observaciones o descarta definitivamente con motivo una campaña durante la revisión. | Must | Si RS rechaza la campaña para solicitar ajustes, registra las observaciones y cambia su estado a "Rechazada". Cuando el grupo realiza las correcciones, la envía como "Corregida (pendiente de aprobación)" para una nueva decisión de RS. Desde ese estado, RS puede aprobarla, volver a rechazarla con observaciones o descartarla definitivamente con motivo (propuesto). La aprobación cambia el estado a "Aprobada"; el descarte, a "Descartada" (propuesto). |
 | RF-24 | Al aprobar, el sistema crea un escrow multi-release con Trustless Work: uno por campaña, un release por hito, RS como aprobador y resolutor de disputas, y el grupo como receptor. | Must | Se guarda el identificador del escrow y el hash de su creación. Cada hito del escrow coincide en monto con el hito en la base de datos. |
-| RF-25 | El sistema registra el historial de estados y observaciones de cada campaña. | Should | La vista de RS y del grupo muestra todas las transiciones con fecha, usuario y comentario. |
-| RF-26 | RS publica una campaña aprobada para que sea visible a donadores (propuesto). | Must | Solo las campañas "Publicadas" aparecen en el listado público. |
+| RF-25 | El sistema registra el historial de estados y observaciones de cada campaña. | Should | La vista de RS y del grupo muestra todas las transiciones con fecha, usuario y comentario, incluidas las devoluciones con observaciones, los reenvíos y los descartes con motivo (propuesto). |
+| RF-26 | RS publica una campaña aprobada para que sea visible a donadores (propuesto). | Must | Al publicar, RS fija el plazo de financiación (propuesto) y el sistema registra la tasa COP/USD ingresada manualmente por el administrador; esa tasa queda congelada para la campaña. Solo las campañas "Publicadas" aparecen en el listado público. |
 | RF-27 | Donaciones en especie (opcional). Un grupo registra un aporte en especie (bienes o servicios) asociado a una campaña, con descripción y valor estimado. RS lo valida. | Could | El aporte queda en estado "Pendiente de validación" hasta que RS lo valide. No se registra en la cadena ni se usa para liberar fondos. |
 
 ### 3.5 Donación y liberación por hitos
@@ -179,7 +179,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 |---|---|---|---|
 | RF-28 | Un donador verificado aporta a una campaña publicada usando USDC testnet desde su wallet. | Must | La transacción de fondeo del escrow se firma en la wallet del donador. El monto aparece como "recibido" en la campaña tras confirmarse en testnet. |
 | RF-29 | El sistema registra cada aporte con donador (o "anónimo" si lo elige, propuesto), monto, hash de transacción y fecha. | Must | El registro off-chain tiene los datos personales. La cadena solo tiene dirección de wallet, monto y hash. |
-| RF-30 | Atribución por donante: cada aporte se asigna a los hitos liberados en proporción a su monto (propuesto). | Should | Para una campaña con dos donadores, el monto liberado de cada hito se distribuye en la misma proporción que sus aportes. La suma de atribuciones es igual al monto liberado. |
+| RF-30 | El sistema atribuye proporcionalmente a cada donante el monto de cada hito liberado, según el porcentaje que representa su aporte sobre el total recaudado de la campaña. | Should | Se aplica la misma proporción a cada hito liberado. La suma de las atribuciones de un hito debe ser igual al monto liberado de ese hito. |
 | RF-31 | El grupo sube evidencia para un hito: archivo (foto o documento), descripción y fecha. | Must | El archivo se guarda en Railway Bucket. Se calcula su hash SHA-256 y se guarda junto con la evidencia. Se rechazan formatos y tamaños no permitidos (ver RNF-10). |
 | RF-32 | El grupo confirma en el formulario que la evidencia cumple la política de privacidad (sin rostros identificables de menores o protegidos, sin PII). | Must | El envío no se completa sin la confirmación. La confirmación queda registrada. |
 | RF-33 | RS revisa la evidencia y la aprueba o la rechaza con motivo. | Must | Al aprobar, la evidencia pasa a "Aprobada". Al rechazar, pasa a "Rechazada" y el grupo puede subir una nueva evidencia para ese hito. |
@@ -248,13 +248,13 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 | Curso | Off-chain | id, nombre, activo | Catálogo configurable (RF-06). |
 | Progreso de curso | Off-chain | grupo, curso, completado, fecha, responsable RS | Base para RF-10 y RF-11. |
 | Sello Renova | On-chain: activo RENOVA, trustline, transacción de emisión (hash). Off-chain: registro de emisión, certificado. | código de activo, emisor, wallet del grupo, banderas, hash | Verificable en testnet (RF-15). |
-| Campaña | Off-chain | id, grupo, título, descripción, meta, presupuesto, estado, observaciones | Estados en la sección 6.2. |
+| Campaña | Off-chain | id, grupo, título, descripción, meta, presupuesto, plazo de financiación, tasa COP/USD fijada al publicar, estado, observaciones | Estados en la sección 6.2. El plazo de financiación y la tasa COP/USD los fija RS al publicar (RF-26); el grupo no los ingresa. |
 | Entregable | Off-chain | id, campaña, descripción | Lista de la propuesta. |
 | Hito | Off-chain (monto, descripción, estado). On-chain (release del escrow, monto y hash de liberación). | id, campaña, orden, monto, estado | Un hito equivale a un release del escrow (RF-24). |
 | Escrow | On-chain | identificador de contrato, campaña, aprobador (RS), receptor (grupo) | Uno por campaña (propuesto). |
 | Aporte (donación) | Off-chain (donador, registro). On-chain (wallet, monto, hash de fondeo). | id, campaña, donador, monto, hash, fecha | Base del seguimiento (RF-39). |
 | Donador | Off-chain | id, nombre o razón social, contacto, estado de verificación | Datos personales solo off-chain. Solo la wallet se ve en la cadena. |
-| Atribución por donante | Off-chain | aporte, hito, monto atribuido | Propuesto (RF-30). |
+| Atribución por donante | Off-chain | aporte, hito, monto atribuido | Se calcula proporcionalmente sobre el total recaudado de la campaña y se aplica a cada hito liberado (RF-30). |
 | Evidencia | Off-chain (archivo en Storage, descripción, confirmación de privacidad, estado). On-chain: hash SHA-256 (referencia). | id, hito, archivo, hash, estado, revisor | El archivo puede contener menores; por eso no se publica sin protección (RNF-02). |
 | Liberación de hito | On-chain (hash y monto). Off-chain (registro y usuario que aprobó). | hito, evidencia, monto, hash | Dispara la actualización de la campaña. |
 | Certificado de donación | Off-chain (PDF). Referencia al hash de transacción. | aporte, hash, fecha, emisor | Emitido por RS (RF-36). |
@@ -284,12 +284,12 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 1. El grupo con sello crea la campaña con meta, presupuesto, entregables e hitos.
 2. El sistema valida el presupuesto mínimo y la suma de hitos.
 3. El grupo envía a revisión.
-4. RS revisa. Puede devolver con observaciones (la campaña pasa a "Corregida") o rechazar.
-5. Si devuelve, el grupo edita la propuesta y reenvía. La campaña vuelve a "En revisión".
-6. RS aprueba. El sistema crea el escrow multi-release en Trustless Work.
+4. RS revisa. Puede aprobarla, devolverla con observaciones (la campaña pasa a "Rechazada") o descartarla definitivamente con motivo (la campaña pasa a "Descartada"; propuesto).
+5. Si la devuelve, el grupo edita la propuesta y la reenvía. La campaña pasa a "Corregida (pendiente de aprobación)" y RS la decide de nuevo (aprobar, devolver o descartar).
+6. Tras la aprobación, el sistema crea el escrow multi-release en Trustless Work.
 7. RS publica la campaña.
 
-**Ejemplo del caso real (referencia):** un grupo de niños que bailan mientras recogen residuos necesita tambores y un equipo de sonido por 1.000.000 COP. Propone tres hitos: 500.000 + 250.000 + 250.000. El escrow se fondea en USDC testnet (la equivalencia COP es pregunta abierta, sección 9).
+**Ejemplo del caso real (referencia):** un grupo de niños que bailan mientras recogen residuos necesita tambores y un equipo de sonido por 1.000.000 COP. Propone tres hitos: 500.000 + 250.000 + 250.000. Al publicar, el administrador ingresa manualmente la tasa COP/USD, que queda congelada para esa campaña. Para el MVP se usa la equivalencia operativa de 1 USDC = 1 USD.
 
 **UC-03 Donar a una campaña (cubre RF-28, RF-29)**
 
@@ -316,22 +316,23 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 
 ### 6.2 Estados de campaña y transiciones
 
-Los estados base son los solicitados por RS: **Borrador, Subida, En revisión, Corregida, Aprobada**. Los estados adicionales son propuesta del equipo.
+Los estados del flujo de revisión son **Borrador, Subida, En revisión, Rechazada, Corregida (pendiente de aprobación), Aprobada y Descartada (propuesto)**. "Rechazada" representa la devolución con observaciones para que el grupo realice ajustes; no es un cierre definitivo. "Descartada" es el cierre definitivo de una campaña que RS no aprueba (propuesto).
 
 | Estado | Tipo | Significado | Transición | Quién la dispara |
 |---|---|---|---|---|
 | Borrador | Base | Campaña en preparación, visible solo para el grupo; admite datos incompletos. | Borrador → Subida | Grupo (sube la campaña; se validan los campos) |
 | Subida | Base | Campaña cargada por el grupo, editable. | Subida → En revisión | Grupo (envía a revisión) |
-| En revisión | Base | Pendiente de decisión de RS. | En revisión → Corregida | RS (devuelve con observaciones) |
-| | | | En revisión → Aprobada | RS (aprueba; crea escrow) |
-| | | | En revisión → Rechazada (propuesto) | RS (rechaza con motivo) |
-| Corregida | Base | Devuelta con observaciones; el grupo debe editar. | Corregida → En revisión | Grupo (reenvía) |
-| Aprobada | Base | Aprobada por RS; escrow creado. | Aprobada → Publicada (propuesto) | RS (publica) |
-| Rechazada | Propuesto | Cerrada sin financiamiento. | Ninguna (final) | No aplica |
-| Publicada | Propuesto | Visible a donadores; acepta aportes. | Publicada → En ejecución | Sistema (primer aporte confirmado) |
-| En ejecución | Propuesto | Fondos recibidos; hitos en curso. | En ejecución → Completada | Sistema (todos los hitos liberados) |
+| En revisión | Base | Pendiente de decisión de RS. | En revisión → Aprobada; En revisión → Rechazada; En revisión → Descartada | RS (aprueba, devuelve con observaciones o descarta con motivo) |
+| Rechazada | Operativo | Campaña devuelta por RS con observaciones; editable por el grupo. No es un cierre. | Rechazada → Corregida (pendiente de aprobación) | Grupo (realiza los ajustes y reenvía) |
+| Corregida (pendiente de aprobación) | Base | El grupo realizó los ajustes solicitados y la campaña espera una nueva decisión de RS. | Corregida (pendiente de aprobación) → Aprobada; Corregida (pendiente de aprobación) → Rechazada; Corregida (pendiente de aprobación) → Descartada | RS (decide directamente) |
+| Aprobada | Base | Campaña aprobada por RS; escrow creado. | Aprobada → Publicada | RS (publica) |
+| Descartada | Propuesto | Campaña descartada por RS de forma definitiva, con motivo registrado. | Ninguna (final) | RS (con motivo) |
+| Publicada | Propuesto | Visible a donadores; acepta aportes hasta alcanzar la meta o vencer el plazo de financiación fijado por RS (propuesto). | Publicada → En ejecución; Publicada → Cancelada | Sistema (meta alcanzada); sistema al detectar plazo vencido sin alcanzar la meta (solo cambia el estado) |
+| En ejecución | Propuesto | Meta de financiación alcanzada; hitos en curso según el cronograma establecido. | En ejecución → Completada; En ejecución → Cancelada | Sistema (todos los hitos liberados); RS o Admin (detiene la campaña, para Cancelada) |
 | Completada | Propuesto | Todos los hitos liberados. | Ninguna (final) | No aplica |
-| Cancelada | Propuesto | Detenida antes de completarse. | Publicada o En ejecución → Cancelada | RS o Admin (política de reembolso: pregunta abierta) |
+| Cancelada | Propuesto | Campaña detenida: el plazo de financiación venció sin alcanzar la meta, o RS o Admin la detuvo durante la ejecución. Los reembolsos a donantes los ejecuta RS firmando desde su wallet como resolutor de disputas del escrow (propuesto; consistente con RNF-04). | Publicada → Cancelada; En ejecución → Cancelada | Sistema al detectar plazo vencido sin alcanzar la meta (solo cambia el estado); RS o Admin (campaña en ejecución detenida) |
+
+**Nota de implementación (propuesto):** el código actual (`src/lib/dominio/campanas.ts`) usa "corregida" como devolución y "rechazada" como estado final; debe migrarse a este modelo.
 
 ---
 
@@ -363,7 +364,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | Campaña | RF-20 Validar suma de hitos | V | V | V | — | — |
 | Campaña | RF-21 Editar propuesta | — | — | C | — | — |
 | Campaña | RF-22 Enviar a revisión | — | — | C | — | — |
-| Campaña | RF-23 Aprobar, devolver o rechazar | — | G | — | — | — |
+| Campaña | RF-23 Aprobar, rechazar con observaciones o descartar | — | G | — | — | — |
 | Campaña | RF-24 Crear escrow | — | G | V | — | — |
 | Campaña | RF-25 Historial de estados | V | V | V | — | — |
 | Campaña | RF-26 Publicar campaña | — | G | — | — | — |
@@ -412,28 +413,24 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 
 ## 9. Preguntas abiertas
 
-1. **Presupuesto mínimo:** ¿cuál es el valor por defecto y en qué moneda se expresa?
-2. **Meta y presupuesto:** ¿son el mismo monto o la meta puede ser mayor que el presupuesto (por ejemplo, con margen para imprevistos)?
-3. **Moneda del escrow:** los montos del caso real están en COP, pero el escrow usa USDC testnet. ¿Se muestra equivalencia COP? ¿De dónde sale la tasa de referencia?
-4. **Campaña no alcanza la meta:** ¿qué pasa con los fondos si la campaña vence sin llegar a la meta? ¿Reembolso, mantener en escrow o transferir?
-5. **Hito rechazado:** ¿qué pasa si RS rechaza la evidencia definitivamente? ¿Hay disputa, reembolso al donador o reemplazo del hito?
-6. **Atribución por donante:** ¿la distribución pro-rata de RF-30 es aceptada por RS? ¿Qué pasa con donaciones de RS (propias) frente a externas?
-7. **Estado "Corregida":** la transición propuesta usa "Corregida" para "devuelta con observaciones". ¿RS prefiere otro nombre o un estado separado "Cambios solicitados"?
-8. **Trustline y AUTH_REQUIRED:** con AUTH_REQUIRED, el grupo debe crear la trustline y RS debe autorizarla antes de recibir el sello. ¿Es aceptable este paso manual en la demo? Validar en la documentación de Stellar.
-9. **CLAWBACK:** en Stellar, la revocación suele requerir que la cuenta emisora también tenga AUTH_REVOCABLE. Validar si esa bandera es necesaria además de CLAWBACK.
-10. **Certificado del Sello:** ¿el certificado es un PDF generado por la plataforma o solo la página de verificación?
-11. **Anonimato del donador:** ¿el donador puede aparecer como "anónimo" en las vistas públicas? ¿Y en el certificado?
-12. **Privacidad de evidencia:** ¿el desenfoque de rostros de menores es responsabilidad del grupo o de RS? ¿Se exige una herramienta de desenfoque en la plataforma?
-13. **Wallet de RS y de Admin:** ¿qué cuenta Stellar de testnet emite RENOVA y aprueba escrows? ¿Quién la custodia?
-14. **Donaciones en especie:** ¿se incluyen en la demo (opcional) y cómo se valoran?
-15. **Cursos:** ¿la lista final de cursos es exactamente marketing digital, formulación de proyectos y contabilidad, o habrá más?
-16. **Verificación de donadores:** ¿la verificación la hace RS dentro de la plataforma o fuera de ella, y la plataforma solo guarda el resultado?
-17. ¿RS espera los tres módulos de la plataforma (portafolio, banco de proyectos, tablero financiero) en esta entrega o solo el recorrido de donación?
-18. ¿Qué lugar tiene el diagnóstico inicial en el flujo y quién lo realiza?
-19. ¿Las cifras de impacto de la presentación (196 estrategias, 9.220 beneficios, 1.411 voluntarios, 20.159 kg, 1.905 árboles) se muestran en la plataforma y quién las mantiene actualizadas?
-20. ¿La lista de líneas temáticas y ODS es fija o configurable? Se sugiere configurable, ver RF-06.
-21. El mensaje de autonomía de la presentación contrasta con RS como aprobador: ¿qué acciones pueden pasar al grupo sin aprobación de RS?
-22. La presentación llama "Plataforma Digital RENOVA" a la plataforma y este SRS usa "Renova" para el programa: ¿se unifica el nombre?
+1. **Meta y presupuesto:** ¿son el mismo monto o la meta puede ser mayor que el presupuesto (por ejemplo, con margen para imprevistos)?
+2. **Hito o evidencia rechazada definitivamente:** ¿qué procedimiento aplica si RS no acepta la evidencia de un hito después de las correcciones? ¿Se abre una disputa, se reemplaza el hito o se reembolsan fondos? Esta decisión no quedó especificada en el comentario del issue #27.
+3. **Trustline y AUTH_REQUIRED:** con AUTH_REQUIRED, el grupo debe crear la trustline y RS debe autorizarla antes de recibir el sello. ¿Es aceptable este paso manual en la demo? Validar en la documentación de Stellar.
+4. **CLAWBACK:** en Stellar, la revocación suele requerir que la cuenta emisora también tenga AUTH_REVOCABLE. Validar si esa bandera es necesaria además de CLAWBACK.
+5. **Certificado del Sello:** ¿el certificado es un PDF generado por la plataforma o solo la página de verificación?
+6. **Anonimato del donador:** ¿el donador puede aparecer como "anónimo" en las vistas públicas? ¿Y en el certificado?
+7. **Privacidad de evidencia:** ¿el desenfoque de rostros de menores es responsabilidad del grupo o de RS? ¿Se exige una herramienta de desenfoque en la plataforma?
+8. **Wallet de RS y de Admin:** ¿qué cuenta Stellar de testnet emite RENOVA y aprueba escrows? ¿Quién la custodia?
+9. **Donaciones en especie:** ¿se incluyen en la demo (opcional) y cómo se valoran?
+10. **Cursos:** ¿la lista final de cursos es exactamente marketing digital, formulación de proyectos y contabilidad, o habrá más?
+11. **Verificación de donadores:** ¿la verificación la hace RS dentro de la plataforma o fuera de ella, y la plataforma solo guarda el resultado?
+>12. ¿RS espera los tres módulos de la plataforma (portafolio, banco de proyectos, tablero financiero) en esta entrega o solo el recorrido de donación?
+13. ¿Qué lugar tiene el diagnóstico inicial en el flujo y quién lo realiza?
+14. ¿Las cifras de impacto de la presentación (196 estrategias, 9.220 beneficios, 1.411 voluntarios, 20.159 kg, 1.905 árboles) se muestran en la plataforma y quién las mantiene actualizadas?
+15. ¿La lista de líneas temáticas y ODS es fija o configurable? Se sugiere configurable, ver RF-06.
+16. El mensaje de autonomía de la presentación contrasta con RS como aprobador: ¿qué acciones pueden pasar al grupo sin aprobación de RS?
+17. La presentación llama "Plataforma Digital RENOVA" a la plataforma y este SRS usa "Renova" para el programa: ¿se unifica el nombre?
+18. **Cancelación en ejecución:** si una campaña en ejecución se cancela, ¿qué política de reembolso aplica a los fondos no liberados?
 
 ---
 
@@ -442,8 +439,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | Versión | Cambios |
 |---|---|
 | 0.1 | Borrador inicial. |
-| 0.2 | Alineación con la presentación institucional (RF-43 a RF-48, sección 2.5, preguntas 17 a 22). |
-
----
+| 0.2 | Alineación con la presentación institucional (RF-43 a RF-48, sección 2.5, preguntas 12 a 17). |
+| 0.3 | Decisiones del issue #27 (PR #35 de BAKEKI) y correcciones de revisión: estado Descartada, plazo fijado por RS, reembolso ejecutado por RS, ajuste de redondeo, coherencia de UC-02 y matriz. |
 
 *Fin del documento.*
