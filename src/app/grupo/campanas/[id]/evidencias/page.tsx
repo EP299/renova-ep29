@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { ESTADOS_CAMPANA_EVIDENCIA } from "@/lib/dominio/evidencias";
 import { urlLectura } from "@/lib/storage";
 import { Badge, cop } from "../../comun";
+import CompletarHito from "@/components/escrow/CompletarHito";
 import FormularioEvidencia from "./FormularioEvidencia";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,9 +19,14 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const c = (await db().query(
-    "SELECT c.id, c.titulo, c.estado FROM campana c JOIN grupo g ON g.id = c.grupo_id WHERE c.id = $1 AND g.usuario_id = $2", [id, u.id],
+    "SELECT c.id, c.titulo, c.estado, c.escrow_id FROM campana c JOIN grupo g ON g.id = c.grupo_id WHERE c.id = $1 AND g.usuario_id = $2", [id, u.id],
   )).rows[0];
   if (!c) notFound();
+  const escrowActivo = c.estado === "en_ejecucion" && Boolean(c.escrow_id);
+  const completados = new Set<string>((await db().query(
+    `SELECT a.entidad_id FROM auditoria a JOIN hito h ON h.id = a.entidad_id
+      WHERE a.entidad = 'hito' AND a.accion LIKE 'completar_hito:%' AND h.campana_id = $1`, [id],
+  )).rows.map((r) => String(r.entidad_id)));
   const habilitada = ESTADOS_CAMPANA_EVIDENCIA.includes(c.estado);
   const hitos = (await db().query("SELECT id, orden, descripcion, monto, estado FROM hito WHERE campana_id = $1 ORDER BY orden", [id])).rows;
   const evs = (await db().query(
@@ -74,6 +80,8 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 </ul>
               )}
               {puedeSubir && <FormularioEvidencia hitoId={h.id} />}
+              {escrowActivo && h.estado === "evidencia_enviada" && lista.length > 0 && !completados.has(h.id) && <CompletarHito hitoId={h.id} />}
+              {completados.has(h.id) && h.estado !== "liberado" && <p className="mt-3 text-xs text-slate-500">Hito marcado como completado en el escrow.</p>}
             </li>
           );
         })}

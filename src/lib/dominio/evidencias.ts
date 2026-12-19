@@ -87,9 +87,9 @@ export async function registrarEvidencia(db: Ejecutor, i: NuevaEvidencia): Promi
   });
 }
 
-/** TODO(Trustless Work): al aprobar un hito, liberar su monto del escrow y marcar el hito 'liberado'. */
+/** Gancho tras aprobar: la liberación requiere firmas en la wallet de RS (ver liberacion.ts y LiberarHito); aquí no hay nada que hacer en el servidor. */
 export async function alAprobarHito(hitoId: string): Promise<void> {
-  void hitoId; // TODO: gancho para la liberación on-chain (RF-34); por ahora solo queda 'aprobado'.
+  void hitoId; // El hito queda 'aprobado'; RS lo libera desde /rs/evidencias (componente LiberarHito).
 }
 
 /** RS aprueba o rechaza la evidencia pendiente de un hito. Rechazar exige comentario. */

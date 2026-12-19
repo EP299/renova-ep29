@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { urlLectura } from "@/lib/storage";
 import { cop } from "@/app/grupo/campanas/comun";
+import LiberarHito from "@/components/escrow/LiberarHito";
 import AccionesEvidencia from "./AccionesEvidencia";
 
 async function Contenido() {
@@ -20,6 +21,12 @@ async function Contenido() {
         [hitos.map((h) => h.id)],
       )).rows
     : [];
+  const porLiberar = (await db().query(
+    `SELECT h.id, h.orden, h.descripcion, h.monto, c.titulo, g.nombre_organizacion
+       FROM hito h JOIN campana c ON c.id = h.campana_id JOIN grupo g ON g.id = c.grupo_id
+      WHERE h.estado = 'aprobado' AND c.estado = 'en_ejecucion' AND c.escrow_id IS NOT NULL
+      ORDER BY c.titulo, h.orden`,
+  )).rows;
   const urls = new Map<string, string>();
   await Promise.all(evs.map(async (e) => {
     try { urls.set(e.id, await urlLectura(e.archivo_key)); } catch { /* almacenamiento no disponible */ }
@@ -63,6 +70,21 @@ async function Contenido() {
           </li>
         ))}
       </ul>
+      {porLiberar.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-2xl font-bold">Hitos aprobados: liberar fondos</h2>
+          <p className="mt-2 text-sm text-slate-600">El grupo debe haber marcado el hito como completado en el escrow. Se piden dos firmas en tu wallet.</p>
+          <ul className="mt-4 space-y-4">
+            {porLiberar.map((h) => (
+              <li key={h.id} className="rounded-xl border border-slate-200 p-5">
+                <p className="font-semibold">{h.titulo} · Hito {h.orden}: {h.descripcion}</p>
+                <p className="text-sm text-slate-500">{h.nombre_organizacion} · {cop(h.monto)}</p>
+                <LiberarHito hitoId={h.id} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }
