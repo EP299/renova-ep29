@@ -10,6 +10,7 @@ export const ACCIONES_RS: Accion[] = [
   { href: "/rs/cursos", titulo: "Cursos de fortalecimiento", detalle: "Marcar los cursos completados por cada grupo" },
   { href: "/rs/habilitacion", titulo: "Habilitación", detalle: "Aprobar grupos y emitir el Sello Renova" },
   { href: "/rs/evidencias", titulo: "Evidencias", detalle: "Revisar las evidencias de cada hito" },
+  { href: "/rs/donadores", titulo: "Donadores", detalle: "Verificar a los donadores externos" },
   { href: "/rs/campanas", titulo: "Campañas", detalle: "Revisar, aprobar o devolver campañas" },
 ];
 
@@ -18,4 +19,9 @@ export const ACCIONES_ADMIN: Accion[] = [
   { href: "/admin/cursos", titulo: "Catálogo de cursos", detalle: "Configurar los cursos de fortalecimiento" },
   { href: "/admin/auditoria", titulo: "Auditoría", detalle: "Últimos cambios registrados" },
   ...ACCIONES_RS,
+];
+
+export const ACCIONES_DONADOR: Accion[] = [
+  { href: "/donador/estado", titulo: "Mi verificación", detalle: "Estado de la verificación de la fundación" },
+  { href: "/campanas", titulo: "Campañas publicadas", detalle: "Ver las campañas que puedes apoyar" },
 ];
