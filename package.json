@@ -15,6 +15,7 @@
     "test:cursos": "node scripts/test-cursos.mjs",
     "test:campanas": "node scripts/test-campanas.mjs",
     "test:habilitacion": "node scripts/test-habilitacion.mjs",
+    "test:habilitacion:stellar": "node scripts/test-habilitacion-stellar.mjs",
     "test:evidencias": "node scripts/test-evidencias.mjs",
     "test:admin": "node scripts/test-admin.mjs"
   },

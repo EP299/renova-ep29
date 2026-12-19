@@ -1,5 +1,12 @@
 // Validación servidor de XDR firmados por el usuario y consulta de trustline (solo datos públicos).
-import { TransactionBuilder, Asset } from "@stellar/stellar-sdk";
+import {
+  TransactionBuilder,
+  Asset,
+  Keypair,
+  AuthRequiredFlag,
+  AuthRevocableFlag,
+  AuthClawbackEnabledFlag,
+} from "@stellar/stellar-sdk";
 import { ASSET_CODE, NETWORK_PASSPHRASE, getServer } from "@/lib/stellar/sello";
 
 export type TipoTx = "trustline" | "configurar" | "emision" | "revocacion";
@@ -20,6 +27,16 @@ export function validarXdrFirmado(
   if ("innerTransaction" in tx) throw new Error("No se aceptan transacciones envolventes.");
   if (tx.source !== o.fuente) throw new Error("La transacción no pertenece a tu wallet.");
   if (tx.signatures.length === 0) throw new Error("La transacción no está firmada.");
+  const kp = Keypair.fromPublicKey(o.fuente);
+  const hash = tx.hash();
+  const firmaValida = tx.signatures.some((s) => {
+    try {
+      return kp.verify(hash, Buffer.from(s.signature.value));
+    } catch {
+      return false;
+    }
+  });
+  if (!firmaValida) throw new Error("La firma de la transacción no corresponde a tu wallet.");
   const ops = tx.operations;
   if (ops.some((op) => op.source !== undefined && op.source !== o.fuente)) throw new Error("Operaciones no permitidas.");
   const mismo = (a: Asset) => a.getCode() === ASSET_CODE && a.getIssuer() === o.issuer;
@@ -31,6 +48,19 @@ export function validarXdrFirmado(
     if (!(op.line instanceof Asset) || !mismo(op.line)) throw falla();
   } else if (tipo === "configurar") {
     if (ops.length !== 1 || ops[0].type !== "setOptions") throw falla();
+    const so = ops[0];
+    if (so.setFlags !== (AuthRequiredFlag | AuthRevocableFlag | AuthClawbackEnabledFlag)) throw falla();
+    const otros = [
+      so.clearFlags,
+      so.masterWeight,
+      so.lowThreshold,
+      so.medThreshold,
+      so.highThreshold,
+      so.signer,
+      so.homeDomain,
+      so.inflationDest,
+    ];
+    if (otros.some((v) => v !== undefined)) throw falla();
   } else if (tipo === "revocacion") {
     // [clawback]? + setTrustLineFlags(deauthorize); el clawback solo existe si el grupo tiene saldo.
     if (ops.length < 1 || ops.length > 2) throw falla();
