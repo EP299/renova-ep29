@@ -46,6 +46,22 @@ export async function selloDeGrupo(ex: Ejecutor, grupoId: string) {
     | null;
 }
 
+/** Datos públicos del sello por wallet: solo nombre de la organización, fecha y hash (sin contacto ni PII). */
+export async function selloPublicoPorWallet(
+  ex: Ejecutor,
+  wallet: string,
+): Promise<{ nombre: string; fecha: string; txHash: string | null } | null> {
+  const r = await ex.query(
+    `SELECT g.nombre_organizacion AS nombre, COALESCE(g.aprobado_en, s.emitido_en) AS fecha, s.tx_hash
+       FROM sello s JOIN grupo g ON g.id = s.grupo_id JOIN usuario u ON u.id = g.usuario_id
+      WHERE u.wallet = $1`,
+    [wallet],
+  );
+  const f = r.rows[0];
+  if (!f) return null;
+  return { nombre: f.nombre, fecha: f.fecha instanceof Date ? f.fecha.toISOString() : String(f.fecha), txHash: f.tx_hash ?? null };
+}
+
 /**
  * Registra la emisión del sello en una sola transacción. Idempotente: si el grupo ya está
  * 'habilitado' no duplica nada y devuelve { creado: false }. Solo acepta grupos 'listo'.

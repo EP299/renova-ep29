@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { selloPublicoPorWallet } from "@/lib/dominio/habilitacion";
 import { esWalletValida, verificarSello, type ResultadoSello } from "@/lib/stellar/sello";
 
 type SP = Promise<{ wallet?: string | string[] }>;
@@ -29,6 +31,15 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
       } catch (e) {
         error = e instanceof Error ? e.message : "No se pudo verificar el sello.";
       }
+    }
+  }
+
+  let publico: { nombre: string; fecha: string; txHash: string | null } | null = null;
+  if (resultado) {
+    try {
+      publico = await selloPublicoPorWallet(db(), wallet);
+    } catch {
+      publico = null; // sin BD: se muestra solo la verificación en cadena
     }
   }
 
@@ -70,6 +81,24 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
             <dd className="break-all font-mono">{resultado.issuer}</dd>
             <dt className="text-slate-500">Red</dt>
             <dd>{resultado.network}</dd>
+            {publico && (
+              <>
+                <dt className="text-slate-500">Organización</dt>
+                <dd>{publico.nombre}</dd>
+                <dt className="text-slate-500">Habilitación</dt>
+                <dd>{new Date(publico.fecha).toLocaleDateString("es-CO")}</dd>
+                {publico.txHash && (
+                  <>
+                    <dt className="text-slate-500">Transacción</dt>
+                    <dd className="break-all font-mono">
+                      <a href={`https://stellar.expert/explorer/testnet/tx/${publico.txHash}`} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">
+                        {publico.txHash}
+                      </a>
+                    </dd>
+                  </>
+                )}
+              </>
+            )}
           </dl>
           <a href={resultado.explorerUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-emerald-700 underline">
             Ver en Stellar Expert

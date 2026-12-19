@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
+import CopiarEnlace from "@/components/habilitacion/CopiarEnlace";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { grupoDeUsuario, selloDeGrupo } from "@/lib/dominio/habilitacion";
@@ -41,9 +43,19 @@ async function Contenido() {
   const sello = estado === "habilitado" ? await selloDeGrupo(db(), g.id) : null;
 
   if (vigente) {
+    const base = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/$/, "");
+    let origen = base;
+    if (!origen) {
+      const h = await headers();
+      const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+      const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+      origen = `${proto}://${host}`;
+    }
+    const enlace = `${origen}/verificar?wallet=${u.wallet}`;
     return (
       <Marco>
-        <section className="rounded-xl border-4 border-double border-emerald-700 p-8 text-center">
+        <style>{`@media print { @page { size: A4 landscape; margin: 12mm; } header, footer, nav { display: none !important; } main { max-width: none !important; padding: 0 !important; } }`}</style>
+        <section className="rounded-xl border-4 border-double border-emerald-700 p-8 text-center print:break-inside-avoid">
           <p className="text-sm uppercase tracking-widest text-slate-500">Certificado</p>
           <h1 className="mt-2 text-3xl font-bold text-emerald-700">Sello Renova vigente</h1>
           <p className="mt-6 text-xl font-semibold">{g.nombre_organizacion}</p>
@@ -57,6 +69,11 @@ async function Contenido() {
           </dl>
           <p className="mt-6 text-xs text-slate-500">Verifica este sello en /verificar?wallet={u.wallet}</p>
         </section>
+        <div className="mt-6 rounded-lg border border-slate-200 p-4 print:hidden">
+          <p className="text-sm font-medium">Enlace público para compartir</p>
+          <p className="mt-1 break-all font-mono text-xs text-slate-600">{enlace}</p>
+          <div className="mt-2"><CopiarEnlace url={enlace} /></div>
+        </div>
         <div className="mt-6 flex flex-wrap items-center gap-4 print:hidden">
           <ImprimirBoton />
           <a href={`/verificar?wallet=${u.wallet}`} className="text-emerald-700 underline">Verificar públicamente</a>

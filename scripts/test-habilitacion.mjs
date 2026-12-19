@@ -1,7 +1,7 @@
 // Prueba de la lógica de BD de habilitación con PGlite (la parte Stellar está en test-stellar.mjs).
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, upsertUsuario } from "./lib/db.mjs";
-import { registrarEmision, grupoDeUsuario } from "../src/lib/dominio/habilitacion.ts";
+import { registrarEmision, grupoDeUsuario, selloPublicoPorWallet } from "../src/lib/dominio/habilitacion.ts";
 
 const pg = new PGlite();
 const ex = {
@@ -47,6 +47,15 @@ await check("emisión cambia estado, crea sello y auditoría", async () => {
   ok(s.asset_code === "RENOVA" && s.estado === "vigente" && s.tx_hash === "h1" && s.emisor === W("A"), "sello");
   const a = (await ex.query("SELECT accion, entidad, usuario_id FROM auditoria WHERE entidad_id=$1", [g1])).rows;
   ok(a.length === 1 && a[0].accion === "aprobar_habilitacion" && a[0].entidad === "grupo" && a[0].usuario_id === rs, "auditoría");
+});
+await check("selloPublicoPorWallet: datos tras emisión, null si desconocida, sin contacto", async () => {
+  await ex.query("UPDATE usuario SET contacto = 'secreto@x.org' WHERE id = $1", [u1]);
+  const p = await selloPublicoPorWallet(ex, W("B"));
+  ok(p && p.nombre === "Org 1" && p.txHash === "h1" && p.fecha, "datos incorrectos");
+  ok(Object.keys(p).sort().join() === "fecha,nombre,txHash", "campos extra");
+  ok(!JSON.stringify(p).includes("secreto"), "filtra contacto");
+  ok((await selloPublicoPorWallet(ex, W("Z"))) === null, "debía ser null");
+  ok((await selloPublicoPorWallet(ex, W("C"))) === null, "sin sello debía ser null");
 });
 await check("idempotente: segunda emisión no duplica", async () => {
   const r = await registrarEmision(ex, { grupoId: g1, aprobadoPor: rs, emisor: W("A"), txHash: "h-otro" });
