@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
-import { marcarCurso, progresoDeGrupo, listarGruposConProgreso } from "../src/lib/dominio/cursos.ts";
+import { marcarCurso, progresoDeGrupo, listarGruposConProgreso, recalcularTodos, contarListos, historialGrupo, crearCurso, cambiarActivoCurso } from "../src/lib/dominio/cursos.ts";
 
 const db = new PGlite();
 const client = {
@@ -75,6 +75,51 @@ await check("grupo inexistente falla limpio", async () => {
 await check("curso inexistente falla limpio", async () => {
   const r = await marcarCurso(client, gid, "00000000-0000-0000-0000-000000000000", rs, true);
   eq(r.ok, false, "ok");
+});
+
+// --- Nuevas pruebas: auditoría, contarListos, recalcularTodos, catálogo ---
+await check("marcarCurso escribe auditoría", async () => {
+  await db.query("UPDATE grupo SET estado_habilitacion='en_formacion' WHERE id=$1", [gid]);
+  await db.query("DELETE FROM auditoria");
+  await marcarCurso(client, gid, cursos[0], rs, false);
+  await marcarCurso(client, gid, cursos[0], rs, true);
+  const h = await historialGrupo(client, gid, 10);
+  eq(h.length, 2, "entradas");
+  const acc = h.map((x) => x.accion).sort().join("|");
+  if (!acc.startsWith("desmarcar_curso:") || !acc.includes("|marcar_curso:")) throw new Error(acc);
+  eq((await db.query("SELECT count(*)::int n FROM auditoria WHERE entidad='grupo' AND entidad_id=$1 AND usuario_id=$2", [gid, rs])).rows[0].n, 2, "filas");
+});
+await check("contarListos", async () => {
+  await db.query("UPDATE grupo SET estado_habilitacion='en_formacion' WHERE id=$1", [gid]);
+  eq(await contarListos(client), 0, "0");
+  await db.query("UPDATE grupo SET estado_habilitacion='listo' WHERE id=$1", [gid]);
+  eq(await contarListos(client), 1, "1");
+});
+await check("recalcularTodos: desactivar curso pendiente deja listo", async () => {
+  await db.query("UPDATE grupo SET estado_habilitacion='en_formacion' WHERE id=$1", [gid]);
+  await db.query("UPDATE progreso_curso SET completado=false WHERE grupo_id=$1 AND curso_id=$2", [gid, cursos[2]]);
+  await db.query("UPDATE progreso_curso SET completado=true WHERE grupo_id=$1 AND curso_id<>$2", [gid, cursos[2]]);
+  await recalcularTodos(client);
+  eq(await estado(), "en_formacion", "sigue en formación");
+  const r = await cambiarActivoCurso(client, rs, cursos[2], false);
+  eq(r.ok, true, "ok");
+  eq(await estado(), "listo", "listo");
+});
+await check("recalcularTodos: crear curso devuelve a en_formacion, con auditoría", async () => {
+  const r = await crearCurso(client, rs, "Curso nuevo de prueba");
+  eq(r.ok, true, "ok");
+  eq(await estado(), "en_formacion", "en_formacion");
+  eq((await db.query("SELECT count(*)::int n FROM auditoria WHERE accion='crear_curso:Curso nuevo de prueba'")).rows[0].n, 1, "auditoría");
+  eq((await crearCurso(client, rs, "curso NUEVO de prueba")).ok, false, "duplicado");
+  eq((await crearCurso(client, rs, "ab")).ok, false, "corto");
+});
+await check("recalcularTodos no toca habilitado/revocado", async () => {
+  await db.query("UPDATE grupo SET estado_habilitacion='habilitado' WHERE id=$1", [gid]);
+  await recalcularTodos(client);
+  eq(await estado(), "habilitado", "habilitado");
+  await db.query("UPDATE grupo SET estado_habilitacion='revocado' WHERE id=$1", [gid]);
+  await recalcularTodos(client);
+  eq(await estado(), "revocado", "revocado");
 });
 
 let fallos = 0;

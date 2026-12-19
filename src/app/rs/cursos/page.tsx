@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { ETIQUETA_ESTADO, listarGruposConProgreso } from "@/lib/dominio/cursos";
+import { ETIQUETA_ESTADO, contarListos, listarGruposConProgreso } from "@/lib/dominio/cursos";
 
 export default function Page() {
   return (
@@ -17,10 +17,19 @@ async function Contenido() {
   await connection();
   await requireRole("rs");
   const grupos = await listarGruposConProgreso(db());
+  const listos = await contarListos(db());
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">
       <h1 className="text-3xl font-bold">Cursos de fortalecimiento</h1>
       <p className="mt-2 text-slate-600">Marca los cursos completados por cada grupo.</p>
+      {listos > 0 && (
+        <Link
+          href="/rs/habilitacion"
+          className="mt-4 block rounded-lg border border-emerald-300 bg-emerald-50 p-4 font-medium text-emerald-800 hover:bg-emerald-100"
+        >
+          {listos} {listos === 1 ? "grupo listo" : "grupos listos"} para habilitación
+        </Link>
+      )}
       {grupos.length === 0 ? (
         <p className="mt-6 text-slate-600">Aún no hay grupos registrados.</p>
       ) : (

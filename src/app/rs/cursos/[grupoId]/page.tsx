@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { ETIQUETA_ESTADO, progresoDeGrupo } from "@/lib/dominio/cursos";
+import { ETIQUETA_ESTADO, historialGrupo, progresoDeGrupo } from "@/lib/dominio/cursos";
 import { alternarCurso } from "../actions";
 
 type P = Promise<{ grupoId: string }>;
@@ -26,6 +26,7 @@ async function Contenido({ params }: { params: P }) {
   if (!UUID.test(grupoId)) notFound();
   const p = await progresoDeGrupo(db(), grupoId);
   if (!p) notFound();
+  const historial = await historialGrupo(db(), grupoId, 10);
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
       <Link href="/rs/cursos" className="text-sm text-emerald-700 underline">Volver a grupos</Link>
@@ -59,6 +60,23 @@ async function Contenido({ params }: { params: P }) {
           </li>
         ))}
       </ul>
+      <h2 className="mt-10 text-xl font-semibold">Historial reciente</h2>
+      {historial.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-600">Sin cambios registrados.</p>
+      ) : (
+        <ul className="mt-3 space-y-1 text-sm text-slate-700">
+          {historial.map((h) => {
+            const [tipo, ...resto] = h.accion.split(":");
+            return (
+              <li key={h.id}>
+                <span className="text-slate-500">{h.fecha.slice(0, 16).replace("T", " ")}</span>{" "}
+                {tipo === "marcar_curso" ? "Marcó" : "Desmarcó"} «{resto.join(":")}»
+                {h.usuario && <span className="text-slate-500"> · {h.usuario}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </main>
   );
 }
