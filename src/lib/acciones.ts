@@ -12,6 +12,7 @@ export const ACCIONES_RS: Accion[] = [
   { href: "/rs/habilitacion", titulo: "Habilitación", detalle: "Aprobar grupos y emitir el Sello Renova" },
   { href: "/rs/evidencias", titulo: "Evidencias", detalle: "Revisar las evidencias de cada hito" },
   { href: "/rs/certificados", titulo: "Certificados de donación", detalle: "Emitir el certificado de cada aporte confirmado" },
+  { href: "/rs/especie", titulo: "Donaciones en especie", detalle: "Validar o rechazar lo que registran los donadores" },
   { href: "/rs/donadores", titulo: "Donadores", detalle: "Verificar a los donadores externos" },
   { href: "/rs/campanas", titulo: "Campañas", detalle: "Revisar, aprobar o devolver campañas" },
 ];
@@ -27,5 +28,6 @@ export const ACCIONES_ADMIN: Accion[] = [
 export const ACCIONES_DONADOR: Accion[] = [
   { href: "/donador/estado", titulo: "Mi verificación", detalle: "Estado de la verificación de la fundación" },
   { href: "/donador/certificados", titulo: "Mis certificados", detalle: "Ver y descargar el certificado de cada aporte" },
+  { href: "/donador/especie", titulo: "Mis donaciones en especie", detalle: "Ver el estado de lo que has registrado" },
   { href: "/campanas", titulo: "Campañas publicadas", detalle: "Ver las campañas que puedes apoyar" },
 ];
