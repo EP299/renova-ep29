@@ -96,16 +96,18 @@ function construir(c: any, hitos: HitoEscrow[], tasa: number): CampanaEscrow {
 /** Payload para POST /deployer/multi-release. RS = signer y todos los roles de control. */
 export function armarDeployEscrow(c: CampanaEscrow, rsWallet: string) {
   const montos = armarHitosEscrow(c.hitos, c.presupuesto, c.tasa);
-  const milestones: HitoDeploy[] = montos.map((m) => ({
-    description: m.descripcion.slice(0, 500),
+  // RNF-01 / issue #24: lo que va a la cadena es neutro. El título, la descripción y los hitos son texto libre
+  // del grupo (podrían nombrar personas o menores), así que solo viven en la base de datos de la plataforma.
+  const milestones: HitoDeploy[] = montos.map((m, i) => ({
+    description: `Hito ${i + 1}`,
     amount: m.amount,
     receiver: c.grupoWallet,
   }));
   return {
     signer: rsWallet,
     engagementId: c.id,
-    title: c.titulo.slice(0, 200),
-    description: (c.descripcion || c.titulo).slice(0, 1000),
+    title: `Renova · campaña ${c.id.slice(0, 8)}`,
+    description: `Campaña Renova ${c.id}`,
     roles: {
       approver: rsWallet,
       serviceProvider: c.grupoWallet,

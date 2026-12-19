@@ -109,3 +109,23 @@ npm start         # ejecuta la seed antes de arrancar; si falla, el servidor arr
 8. Habilitación en vivo del primer grupo (Colectivo demo Atlántico): RS marca cursos, el grupo activa el sello y RS lo aprueba. Luego verifica en `/verificar`.
 
 > **Nota:** el sello de Ritmo y Reciclaje es solo una precondición en la base de datos, sin hash de transacción. `/verificar` consulta la cadena real, así que el sello on-chain se demuestra con la habilitación en vivo del primer grupo.
+
+## Revisión de privacidad on-chain (RNF-01, RNF-02, RNF-04)
+
+Revisión del 19-dic-2026 sobre todo lo que la plataforma escribe en Stellar testnet y en Trustless Work. Se repite con `npm run test:privacidad` (9 comprobaciones automáticas).
+
+| # | Verificación | Resultado |
+|---|---|---|
+| 1 | Qué se escribe on-chain: wallets, montos en USDC, hashes SHA-256, el Sello Renova (activo `RENOVA`) e identificadores de campaña, escrow y transacción | Cumple |
+| 2 | Creación del escrow: título y descripción son etiquetas neutras (`Renova · campaña <id>`) y los hitos se llaman `Hito N`. El texto libre del grupo (título, descripción, hitos) **no** se envía a la cadena | Cumple (corregido en esta revisión: antes se enviaban esos textos) |
+| 3 | Evidencia del hito: a la cadena solo va `sha256:<hash>`; la descripción escrita por el grupo y el archivo se quedan en la base de datos y el bucket | Cumple (corregido: antes se enviaba también la descripción) |
+| 4 | Memos: ninguna transacción Stellar escribe memos | Cumple |
+| 5 | Operaciones Stellar usadas: `setOptions`, `changeTrust`, `setTrustLineFlags`, `payment`, `clawback` (sello) y `manageData` (desafío de login, que se firma pero nunca se envía a la red) | Cumple |
+| 6 | Nombre del activo del sello: `RENOVA` (sin datos de beneficiarios ni de menores) | Cumple |
+| 7 | Datos de donadores y beneficiarios: nombres, contactos y perfiles viven solo en PostgreSQL; las páginas públicas no los muestran | Cumple |
+| 8 | Evidencias con menores: se publican solo evidencias aprobadas por RS y con la confirmación de privacidad; `archivo_key` nunca se expone | Cumple (el control de rostros lo hace la revisión de RS) |
+| 9 | Secretos: sin `.env` versionados, `.env.example` sin valores, sin semillas secretas Stellar ni llaves de API en los archivos versionados; la plataforma nunca guarda claves privadas (firma en la wallet del usuario) | Cumple |
+
+**Limitaciones conocidas.** (a) El título, la descripción y los hitos de la campaña ya no se ven en el panel de Trustless Work; se ven en la página pública de transparencia de Renova. (b) La revisión de secretos cubre los archivos versionados actuales, no es una auditoría de todo el historial de git. (c) Las direcciones de wallet son públicas por diseño; quien conozca una wallet puede ver sus movimientos en el explorador.
+
+**Revisión firmada por:** ______________________  **Fecha:** ____________
