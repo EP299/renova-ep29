@@ -107,6 +107,21 @@ await check("seed sin env no crea admin/rs y avisa", async () => {
   eq((await db2.query("SELECT count(*)::int AS n FROM curso")).rows[0].n, 3, "cursos");
   await db2.close();
 });
+await check("misma wallet para admin y rs: un solo usuario admin, seed no falla", async () => {
+  const db3 = new PGlite();
+  const c3 = { async query(sql, p) { if (p && p.length) return db3.query(sql, p); const r = await db3.exec(sql); return r[r.length - 1] ?? { rows: [] }; } };
+  await migrate(c3);
+  const W = "GSAMEWALLETAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const avisos = [];
+  const env = { SEED_ADMIN_WALLET: W, SEED_RS_WALLET: W, SEED_GRUPO_WALLET: "GGRUPOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" };
+  await seed(c3, { demo: true, env, warn: (m) => avisos.push(m) });
+  await seed(c3, { demo: true, env, warn: (m) => avisos.push(m) });
+  const r = (await db3.query("SELECT rol FROM usuario WHERE wallet = $1", [W])).rows;
+  eq(r.length, 1, "usuarios con esa wallet");
+  eq(r[0].rol, "admin", "rol");
+  eq((await db3.query("SELECT count(*)::int AS n FROM curso")).rows[0].n, 3, "cursos");
+  await db3.close();
+});
 await check("upsertUsuario con rol distinto lanza error", async () => {
   try {
     await upsertUsuario(client, "rs", ENV.SEED_ADMIN_WALLET, "x");

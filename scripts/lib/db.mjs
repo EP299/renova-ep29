@@ -94,11 +94,16 @@ export async function seed(client, opts = {}) {
       );
     }
     const adminWallet = env.SEED_ADMIN_WALLET;
-    if (adminWallet) await upsertUsuario(client, "admin", adminWallet, "Administrador");
+    let adminId = null;
+    if (adminWallet) adminId = await upsertUsuario(client, "admin", adminWallet, "Administrador");
     else warn("SEED_ADMIN_WALLET no definida: no se crea el usuario admin.");
     let rsId = null;
     const rsWallet = env.SEED_RS_WALLET;
-    if (rsWallet) rsId = await upsertUsuario(client, "rs", rsWallet, "Reciclando Sonrisas");
+    if (rsWallet && rsWallet === adminWallet) {
+      // La wallet es única por usuario: si es la misma, el admin (que puede todo) actúa como RS.
+      rsId = adminId;
+      warn("SEED_RS_WALLET igual a SEED_ADMIN_WALLET: el admin actúa como RS (no se crea usuario rs aparte).");
+    } else if (rsWallet) rsId = await upsertUsuario(client, "rs", rsWallet, "Reciclando Sonrisas");
     else warn("SEED_RS_WALLET no definida: no se crea el usuario rs.");
 
     if (opts.demo) {
