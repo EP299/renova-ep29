@@ -18,7 +18,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion,
             g.nombre_organizacion, g.estado_habilitacion, u.wallet
      FROM campana c JOIN grupo g ON g.id = c.grupo_id JOIN usuario u ON u.id = g.usuario_id
-     WHERE c.id = $1 AND c.estado IN ('publicada','en_ejecucion')`, [id],
+     WHERE c.id = $1 AND c.estado IN ('publicada','en_ejecucion','completada')`, [id],
   )).rows[0];
   if (!c) notFound();
   const ent = (await db().query("SELECT descripcion FROM entregable WHERE campana_id=$1 ORDER BY id", [id])).rows;
@@ -51,6 +51,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <ul className="list-disc pl-5 text-sm">{ent.map((e, i) => <li key={i}>{e.descripcion}</li>)}</ul>
       <h2 className="mt-6 text-lg font-semibold">Hitos</h2>
       <ol className="list-decimal pl-5 text-sm">{hit.map((h) => <li key={h.orden}>{h.descripcion}: {cop(h.monto)}</li>)}</ol>
+      <Link href={`/campanas/${c.id}/transparencia`} className="mt-6 inline-block text-emerald-700 underline">Ver transparencia: recibido, liberado y evidencias</Link>
       {c.estado === "publicada" && (
         <Link href={sesion ? `/donador/donar/${c.id}` : "/ingresar"} className="mt-8 inline-block rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800">Donar</Link>
       )}
