@@ -41,7 +41,7 @@ Todo el sistema opera sobre **Stellar testnet**. No se contempla mainnet.
 | Curso (de fortalecimiento) | Módulo del checklist: marketing digital, formulación de proyectos o contabilidad. La lista es configurable. |
 | Sello Renova | Habilitación del grupo, representada como activo Stellar RENOVA (ver RF-10). |
 | Campaña | Proyecto del grupo con meta, presupuesto, entregables e hitos, sujeto a aprobación de RS. |
-| Meta | Monto total que el grupo busca recaudar para la campaña. Se expresa en COP y su equivalencia operativa en USDC se calcula con la tasa COP/USD fijada al publicar. |
+| Meta | Monto total que el grupo busca recaudar para la campaña. Se expresa en COP y su equivalencia operativa en USDC se calcula con la tasa COP/USD congelada al aprobar la campaña. |
 | Presupuesto mínimo | Monto mínimo que una campaña debe declarar: $200.000 COP para el MVP, configurable por el administrador. |
 | Entregable | Resultado tangible que el grupo se compromete a producir con los fondos. |
 | Hito | Tramo de pago de la campaña, con monto y entregable asociado. Corresponde a un release del escrow. |
@@ -170,7 +170,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | RF-23 | RS aprueba, rechaza con observaciones o descarta definitivamente con motivo una campaña durante la revisión. | Must | Si RS rechaza la campaña para solicitar ajustes, registra las observaciones y cambia su estado a "Rechazada". Cuando el grupo realiza las correcciones, la envía como "Corregida (pendiente de aprobación)" para una nueva decisión de RS. Desde ese estado, RS puede aprobarla, volver a rechazarla con observaciones o descartarla definitivamente con motivo (propuesto). La aprobación cambia el estado a "Aprobada"; el descarte, a "Descartada" (propuesto). |
 | RF-24 | Al aprobar, el sistema crea un escrow multi-release con Trustless Work: uno por campaña, un release por hito, RS como aprobador y resolutor de disputas, y el grupo como receptor. | Must | Se guarda el identificador del escrow y el hash de su creación. Cada hito del escrow coincide en monto con el hito en la base de datos. |
 | RF-25 | El sistema registra el historial de estados y observaciones de cada campaña. | Should | La vista de RS y del grupo muestra todas las transiciones con fecha, usuario y comentario, incluidas las devoluciones con observaciones, los reenvíos y los descartes con motivo (propuesto). |
-| RF-26 | RS publica una campaña aprobada para que sea visible a donadores (propuesto). | Must | Al publicar, RS fija el plazo de financiación (propuesto) y el sistema registra la tasa COP/USD ingresada manualmente por el administrador; esa tasa queda congelada para la campaña. Solo las campañas "Publicadas" aparecen en el listado público. |
+| RF-26 | RS publica una campaña aprobada para que sea visible a donadores (propuesto). | Must | Al publicar, RS fija el plazo de financiación (propuesto). La tasa COP/USD la ingresa manualmente el administrador (parámetro del sistema) y el sistema la congela para la campaña **al aprobarla**, cuando se crea el escrow (RF-24), porque los montos de los hitos se fijan en USDC en ese momento; la publicación conserva esa tasa y no la modifica. Solo las campañas "Publicadas" aparecen en el listado público. |
 | RF-27 | Donaciones en especie (opcional). Un grupo registra un aporte en especie (bienes o servicios) asociado a una campaña, con descripción y valor estimado. RS lo valida. | Could | El aporte queda en estado "Pendiente de validación" hasta que RS lo valide. No se registra en la cadena ni se usa para liberar fondos. |
 
 ### 3.5 Donación y liberación por hitos
@@ -248,7 +248,7 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 | Curso | Off-chain | id, nombre, activo | Catálogo configurable (RF-06). |
 | Progreso de curso | Off-chain | grupo, curso, completado, fecha, responsable RS | Base para RF-10 y RF-11. |
 | Sello Renova | On-chain: activo RENOVA, trustline, transacción de emisión (hash). Off-chain: registro de emisión, certificado. | código de activo, emisor, wallet del grupo, banderas, hash | Verificable en testnet (RF-15). |
-| Campaña | Off-chain | id, grupo, título, descripción, meta, presupuesto, plazo de financiación, tasa COP/USD fijada al publicar, estado, observaciones | Estados en la sección 6.2. El plazo de financiación y la tasa COP/USD los fija RS al publicar (RF-26); el grupo no los ingresa. |
+| Campaña | Off-chain | id, grupo, título, descripción, meta, presupuesto, plazo de financiación, tasa COP/USD congelada al aprobar, estado, observaciones | Estados en la sección 6.2. El plazo de financiación lo fija RS al publicar (RF-26). La tasa COP/USD la ingresa el administrador y se congela al aprobar la campaña, al crear el escrow (RF-24, RF-26); el grupo no ingresa ninguno de los dos. |
 | Entregable | Off-chain | id, campaña, descripción | Lista de la propuesta. |
 | Hito | Off-chain (monto, descripción, estado). On-chain (release del escrow, monto y hash de liberación). | id, campaña, orden, monto, estado | Un hito equivale a un release del escrow (RF-24). |
 | Escrow | On-chain | identificador de contrato, campaña, aprobador (RS), receptor (grupo) | Uno por campaña (propuesto). |
@@ -289,7 +289,7 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 6. Tras la aprobación, el sistema crea el escrow multi-release en Trustless Work.
 7. RS publica la campaña.
 
-**Ejemplo del caso real (referencia):** un grupo de niños que bailan mientras recogen residuos necesita tambores y un equipo de sonido por 1.000.000 COP. Propone tres hitos: 500.000 + 250.000 + 250.000. Al publicar, el administrador ingresa manualmente la tasa COP/USD, que queda congelada para esa campaña. Para el MVP se usa la equivalencia operativa de 1 USDC = 1 USD.
+**Ejemplo del caso real (referencia):** un grupo de niños que bailan mientras recogen residuos necesita tambores y un equipo de sonido por 1.000.000 COP. Propone tres hitos: 500.000 + 250.000 + 250.000. El administrador mantiene manualmente la tasa COP/USD, que queda congelada para esa campaña cuando RS la aprueba y se crea el escrow. Para el MVP se usa la equivalencia operativa de 1 USDC = 1 USD.
 
 **UC-03 Donar a una campaña (cubre RF-28, RF-29)**
 
@@ -441,5 +441,6 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | 0.1 | Borrador inicial. |
 | 0.2 | Alineación con la presentación institucional (RF-43 a RF-48, sección 2.5, preguntas 12 a 17). |
 | 0.3 | Decisiones del issue #27 (PR #35 de BAKEKI) y correcciones de revisión: estado Descartada, plazo fijado por RS, reembolso ejecutado por RS, ajuste de redondeo, coherencia de UC-02 y matriz. |
+| 0.3.1 | RF-26 y definiciones alineadas con el código: la tasa COP/USD (ingresada por el administrador) se congela al aprobar la campaña, al crear el escrow, no al publicar; el plazo de financiación sigue fijándolo RS al publicar. |
 
 *Fin del documento.*
