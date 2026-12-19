@@ -34,7 +34,7 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
     }
   }
 
-  let publico: { nombre: string; fecha: string; txHash: string | null } | null = null;
+  let publico: Awaited<ReturnType<typeof selloPublicoPorWallet>> = null;
   if (resultado) {
     try {
       publico = await selloPublicoPorWallet(db(), wallet);
@@ -100,6 +100,21 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
               </>
             )}
           </dl>
+          {publico?.estado === "revocado" && (
+            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              <p className="font-semibold">
+                Sello revocado{publico.fechaRevocacion ? ` el ${new Date(publico.fechaRevocacion).toLocaleDateString("es-CO")}` : ""}
+              </p>
+              {publico.revocacionTxHash && (
+                <p className="mt-1 break-all">
+                  Transacción de revocación:{" "}
+                  <a href={`https://stellar.expert/explorer/testnet/tx/${publico.revocacionTxHash}`} target="_blank" rel="noopener noreferrer" className="font-mono underline">
+                    {publico.revocacionTxHash}
+                  </a>
+                </p>
+              )}
+            </div>
+          )}
           <a href={resultado.explorerUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-emerald-700 underline">
             Ver en Stellar Expert
           </a>

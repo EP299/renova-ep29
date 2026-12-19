@@ -52,7 +52,8 @@ await check("selloPublicoPorWallet: datos tras emisión, null si desconocida, si
   await ex.query("UPDATE usuario SET contacto = 'secreto@x.org' WHERE id = $1", [u1]);
   const p = await selloPublicoPorWallet(ex, W("B"));
   ok(p && p.nombre === "Org 1" && p.txHash === "h1" && p.fecha, "datos incorrectos");
-  ok(Object.keys(p).sort().join() === "fecha,nombre,txHash", "campos extra");
+  ok(Object.keys(p).sort().join() === "estado,fecha,fechaRevocacion,nombre,revocacionTxHash,txHash", "campos extra");
+  ok(p.estado === "vigente" && p.fechaRevocacion === null && p.revocacionTxHash === null, "vigente no debe traer revocación");
   ok(!JSON.stringify(p).includes("secreto"), "filtra contacto");
   ok((await selloPublicoPorWallet(ex, W("Z"))) === null, "debía ser null");
   ok((await selloPublicoPorWallet(ex, W("C"))) === null, "sin sello debía ser null");
@@ -84,6 +85,13 @@ await check("revocación cambia estado, guarda hash y audita (motivo recortado a
   ok(s.estado === "revocado" && s.revocacion_tx_hash === "r1" && s.tx_hash === "h1", "sello");
   const a = (await ex.query("SELECT accion, entidad, usuario_id FROM auditoria WHERE entidad_id=$1 AND accion LIKE 'revocar_sello:%'", [g1])).rows;
   ok(a.length === 1 && a[0].accion === "revocar_sello:" + "x".repeat(100) && a[0].entidad === "grupo" && a[0].usuario_id === rs, "auditoría");
+});
+await check("selloPublicoPorWallet tras revocación: estado, fecha y hash, sin motivo", async () => {
+  const p = await selloPublicoPorWallet(ex, W("B"));
+  ok(p && p.estado === "revocado" && p.revocacionTxHash === "r1" && p.txHash === "h1", "datos de revocación");
+  ok(p.fechaRevocacion && !Number.isNaN(Date.parse(p.fechaRevocacion)), "fecha de revocación");
+  ok(!JSON.stringify(p).includes("xxxx") && !JSON.stringify(p).includes("revocar_sello"), "filtra motivo");
+  ok(Object.keys(p).sort().join() === "estado,fecha,fechaRevocacion,nombre,revocacionTxHash,txHash", "campos extra");
 });
 await check("revocación idempotente", async () => {
   const r = await registrarRevocacion(ex, { grupoId: g1, revocadoPor: rs, motivo: "otra vez", txHash: "r-otro" });

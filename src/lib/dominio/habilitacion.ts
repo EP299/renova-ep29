@@ -46,20 +46,42 @@ export async function selloDeGrupo(ex: Ejecutor, grupoId: string) {
     | null;
 }
 
-/** Datos públicos del sello por wallet: solo nombre de la organización, fecha y hash (sin contacto ni PII). */
+/**
+ * Datos públicos del sello por wallet: nombre de la organización, fechas, hashes y estado (sin contacto ni PII).
+ * Nunca expone el motivo de revocación (la acción de auditoría solo se usa para obtener la fecha).
+ */
 export async function selloPublicoPorWallet(
   ex: Ejecutor,
   wallet: string,
-): Promise<{ nombre: string; fecha: string; txHash: string | null } | null> {
+): Promise<{
+  nombre: string;
+  fecha: string;
+  txHash: string | null;
+  estado: string;
+  fechaRevocacion: string | null;
+  revocacionTxHash: string | null;
+} | null> {
   const r = await ex.query(
-    `SELECT g.nombre_organizacion AS nombre, COALESCE(g.aprobado_en, s.emitido_en) AS fecha, s.tx_hash
+    `SELECT g.nombre_organizacion AS nombre, COALESCE(g.aprobado_en, s.emitido_en) AS fecha, s.tx_hash,
+            s.estado, s.revocacion_tx_hash,
+            (SELECT max(a.fecha) FROM auditoria a
+              WHERE a.entidad = 'grupo' AND a.entidad_id = g.id AND a.accion LIKE 'revocar_sello:%') AS fecha_revocacion
        FROM sello s JOIN grupo g ON g.id = s.grupo_id JOIN usuario u ON u.id = g.usuario_id
       WHERE u.wallet = $1`,
     [wallet],
   );
   const f = r.rows[0];
   if (!f) return null;
-  return { nombre: f.nombre, fecha: f.fecha instanceof Date ? f.fecha.toISOString() : String(f.fecha), txHash: f.tx_hash ?? null };
+  const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
+  const revocado = f.estado === "revocado";
+  return {
+    nombre: f.nombre,
+    fecha: iso(f.fecha),
+    txHash: f.tx_hash ?? null,
+    estado: f.estado,
+    fechaRevocacion: revocado && f.fecha_revocacion ? iso(f.fecha_revocacion) : null,
+    revocacionTxHash: revocado ? (f.revocacion_tx_hash ?? null) : null,
+  };
 }
 
 /**
