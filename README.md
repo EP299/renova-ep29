@@ -110,6 +110,24 @@ npm start         # ejecuta la seed antes de arrancar; si falla, el servidor arr
 
 > **Nota:** el sello de Ritmo y Reciclaje es solo una precondición en la base de datos, sin hash de transacción. `/verificar` consulta la cadena real, así que el sello on-chain se demuestra con la habilitación en vivo del primer grupo.
 
+### Datos simulados (campañas ya avanzadas)
+
+Para ver la plataforma "andando" sin esperar el flujo en testnet (pruebas internas y demo), define además `SEED_DEMO_SIMULADO=true` (junto con `SEED_DEMO=true`). Es idempotente y no toca la campaña de la demo en vivo.
+
+| Qué se crea | Detalle |
+|---|---|
+| Grupo "Semillas del Caribe (simulado)" | Habilitado, 3/3 cursos, sello vigente sin hash, portafolio |
+| 3 donadores simulados | Verificados; fundación, empresa y persona (uno aporta como anónimo) |
+| Huerta comunitaria y compostaje en Soledad | En ejecución: 1 hito liberado, 1 con evidencia por revisar, 1 pendiente; 3 donaciones en especie (registrada, en tránsito, entregada) |
+| Biblioteca móvil de reciclaje | Completada: todos los hitos liberados, atribuciones y certificados |
+| Uniformes y balones para la escuela de fútbol | Publicada, financiada parcialmente (incluye un aporte del `SEED_DONADOR_WALLET` si existe) |
+| Taller de lutería con residuos | Enviada, lista para que RS la revise |
+| Reciclaje textil para mujeres cabeza de hogar | Rechazada, con comentario de RS |
+
+**Qué es falso.** Nada de esto existe en la cadena: todo hash o id on-chain empieza por `SIMULADO-` y las wallets son marcadores sin clave (nadie inicia sesión con ellas). Los enlaces a Stellar Expert y las descargas de evidencia de estos registros no abren nada, y no se puede donar ni liberar contra sus escrows. Para mostrar la cadena real usa la campaña en vivo (Ritmo y Reciclaje).
+
+Prueba: `npm run test:demo-simulado`.
+
 ## Revisión de privacidad on-chain (RNF-01, RNF-02, RNF-04)
 
 Revisión del 19-dic-2026 sobre todo lo que la plataforma escribe en Stellar testnet y en Trustless Work. Se repite con `npm run test:privacidad` (9 comprobaciones automáticas).
