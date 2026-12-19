@@ -71,3 +71,41 @@ npm install
 cp .env.example .env   # completar valores
 npm run dev
 ```
+
+## Datos de demo
+
+Datos de prueba opcionales para recorrer el flujo completo en testnet. Son idempotentes: volver a cargarlos no duplica filas ni reinicia estados avanzados.
+
+**Cómo cargarlos.** Define `SEED_DEMO=true` en `.env` y elige una opción:
+
+```bash
+npm run db:seed   # solo carga la seed
+npm start         # ejecuta la seed antes de arrancar; si falla, el servidor arranca igual
+```
+
+**Wallets.** Usa wallets públicas de testnet (nunca claves secretas): `SEED_GRUPO_WALLET`, `SEED_GRUPO2_WALLET`, `SEED_DONADOR_WALLET` y `SEED_DONADOR2_WALLET`. Requiere `SEED_RS_WALLET`; sin ella no se carga nada de la demo. Cada wallet que firme transacciones necesita XLM de prueba y trustline de USDC.
+
+**Qué se siembra.**
+
+| Registro | Estado inicial |
+|---|---|
+| Colectivo demo Atlántico (`SEED_GRUPO_WALLET`) | En formación, 2 de 3 cursos completados |
+| Ritmo y Reciclaje (`SEED_GRUPO2_WALLET`) | Habilitado, con la campaña siguiente |
+| "Tambores y equipo de sonido para Ritmo y Reciclaje" | En revisión, meta y presupuesto 1.000.000 COP, hitos de 500.000 / 250.000 / 250.000 |
+| Donante Externo Verificado (`SEED_DONADOR_WALLET`) | Verificado |
+| Donante Pendiente de Verificación (`SEED_DONADOR2_WALLET`) | Pendiente |
+
+**Qué no se siembra.** Aportes, escrows, hashes de transacción, evidencias y certificados. Salen del flujo real en testnet.
+
+**Orden sugerido de demo.**
+
+1. RS verifica al donador pendiente.
+2. RS aprueba la campaña de Ritmo y Reciclaje; se crea el escrow en Trustless Work.
+3. RS publica la campaña.
+4. El donador aporta USDC de prueba al escrow.
+5. El grupo sube evidencia de un hito.
+6. RS aprueba la evidencia y libera el hito.
+7. Transparencia pública: campaña con lo recibido y lo liberado.
+8. Habilitación en vivo del primer grupo (Colectivo demo Atlántico): RS marca cursos, el grupo activa el sello y RS lo aprueba. Luego verifica en `/verificar`.
+
+> **Nota:** el sello de Ritmo y Reciclaje es solo una precondición en la base de datos, sin hash de transacción. `/verificar` consulta la cadena real, así que el sello on-chain se demuestra con la habilitación en vivo del primer grupo.
