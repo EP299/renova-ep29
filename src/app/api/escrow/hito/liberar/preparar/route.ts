@@ -5,13 +5,14 @@ import {
   ACCION_APROBAR, ACCION_LIBERAR, ErrorLiberacion, accionRegistrada, verificarAprobable, verificarLiberable,
 } from "@/lib/dominio/liberacion";
 import { approveMilestone, releaseMilestoneFunds } from "@/lib/trustless/client";
+import { esUUID, respuestaGenerica } from "@/lib/trustless/enviar";
 
 // RS: arma el XDR sin firmar del paso 'aprobar' o 'liberar' de un hito.
 export async function POST(req: Request) {
   await connection();
   const u = await requireRole("rs");
   const body = await req.json().catch(() => ({}));
-  if (typeof body?.hitoId !== "string" || (body.paso !== "aprobar" && body.paso !== "liberar")) {
+  if (!esUUID(body?.hitoId) || (body.paso !== "aprobar" && body.paso !== "liberar")) {
     return Response.json({ error: "Solicitud inválida." }, { status: 400 });
   }
   const hitoId: string = body.hitoId;
@@ -34,6 +35,6 @@ export async function POST(req: Request) {
     return Response.json({ xdr: tx.xdr });
   } catch (e) {
     if (e instanceof ErrorLiberacion) return Response.json({ error: e.message }, { status: 409 });
-    return Response.json({ error: e instanceof Error ? e.message : "Error al preparar la transacción." }, { status: 502 });
+    return respuestaGenerica("escrow/hito/liberar/preparar", e);
   }
 }

@@ -3,13 +3,14 @@ import { requireRole } from "@/lib/auth/session";
 import { conConexion } from "@/lib/dominio/campanas-db";
 import { ACCION_COMPLETAR, ErrorLiberacion, accionRegistrada, evidenciaParaEscrow, verificarCompletable } from "@/lib/dominio/liberacion";
 import { changeMilestoneStatus } from "@/lib/trustless/client";
+import { esUUID, respuestaGenerica } from "@/lib/trustless/enviar";
 
 // Grupo: arma el XDR sin firmar para marcar el hito como 'Completed' con el hash de la evidencia.
 export async function POST(req: Request) {
   await connection();
   const u = await requireRole("grupo");
   const body = await req.json().catch(() => ({}));
-  if (typeof body?.hitoId !== "string") return Response.json({ error: "Solicitud inválida." }, { status: 400 });
+  if (!esUUID(body?.hitoId)) return Response.json({ error: "Solicitud inválida." }, { status: 400 });
   const hitoId: string = body.hitoId;
   try {
     const r = await conConexion(async (db) => {
@@ -28,6 +29,6 @@ export async function POST(req: Request) {
     return Response.json({ xdr: tx.xdr });
   } catch (e) {
     if (e instanceof ErrorLiberacion) return Response.json({ error: e.message }, { status: 409 });
-    return Response.json({ error: e instanceof Error ? e.message : "Error al preparar la transacción." }, { status: 502 });
+    return respuestaGenerica("escrow/hito/completar/preparar", e);
   }
 }

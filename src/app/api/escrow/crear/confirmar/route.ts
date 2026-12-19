@@ -1,16 +1,10 @@
 import { connection } from "next/server";
-import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import { requireRole } from "@/lib/auth/session";
 import { conConexion } from "@/lib/dominio/campanas-db";
 import { ErrorEscrow, cargarCampanaEscrow, registrarEscrow } from "@/lib/dominio/escrow";
+import { ErrorXdr, validarXdrEscrow } from "@/lib/stellar/xdr-escrow";
 import { sendSignedTransaction } from "@/lib/trustless/client";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function fuenteDelXdr(xdr: string): string {
-  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
-  return "innerTransaction" in tx ? tx.innerTransaction.source : tx.source;
-}
+import { esUUID, respuestaGenerica } from "@/lib/trustless/enviar";
 
 // RS: envía el XDR firmado, lee el contractId y aprueba la campaña (solo si el escrow se creó).
 export async function POST(req: Request) {
@@ -18,7 +12,7 @@ export async function POST(req: Request) {
   const u = await requireRole("rs");
   const body = await req.json().catch(() => ({}));
   const campanaId = body?.campanaId;
-  if (typeof campanaId !== "string" || !UUID.test(campanaId))
+  if (!esUUID(campanaId))
     return Response.json({ error: "Solicitud inválida." }, { status: 400 });
   try {
     const c = await conConexion((e) => cargarCampanaEscrow(e, campanaId));
@@ -29,29 +23,25 @@ export async function POST(req: Request) {
         return Response.json({ error: "Trustless Work no está configurado." }, { status: 503 });
       const signedXdr = body?.signedXdr;
       if (typeof signedXdr !== "string" || !signedXdr) return Response.json({ error: "Falta la transacción firmada." }, { status: 400 });
-      let fuente: string;
-      try { fuente = fuenteDelXdr(signedXdr); } catch { return Response.json({ error: "La transacción firmada no es válida." }, { status: 400 }); }
-      if (fuente !== u.wallet) return Response.json({ error: "La transacción debe estar firmada por tu wallet." }, { status: 403 });
+      // Despliegue: aún no hay contrato; se exige fuente, firma, 1 sola operación invokeHostFunction, sin fee-bump y vigencia corta.
+      const x = validarXdrEscrow(signedXdr, { paso: "deploy", fuente: u.wallet });
       let r;
       try {
         r = await sendSignedTransaction(signedXdr);
       } catch (e) {
-        return Response.json(
-          { error: `Trustless Work no pudo crear el escrow; la campaña no cambió de estado. ${e instanceof Error ? e.message : ""}`.trim() },
-          { status: 502 },
-        );
+        console.error("[escrow/crear/confirmar] envío falló:", e instanceof Error ? e.message : e);
+        return Response.json({ error: "No se pudo crear el escrow; la campaña no cambió de estado. Intenta de nuevo." }, { status: 502 });
       }
-      if (!r?.contractId)
+      if (typeof r?.contractId !== "string" || !/^C[A-Z2-7]{55}$/.test(r.contractId))
         return Response.json({ error: "Trustless Work no devolvió el contrato del escrow; la campaña no cambió de estado." }, { status: 502 });
       contractId = r.contractId;
-      const h = (r as unknown as { hash?: unknown; txHash?: unknown }).hash ?? (r as unknown as { txHash?: unknown }).txHash;
-      txHash = typeof h === "string" ? h : null;
+      txHash = x.hash;
     }
     await conConexion((e) => registrarEscrow(e, { campanaId, contractId: contractId!, txHash, tasa: c.tasa, rsUsuarioId: u.id }));
     return Response.json({ ok: true, contractId });
   } catch (e) {
     if (e instanceof ErrorEscrow) return Response.json({ error: e.message }, { status: 409 });
-    console.error(e);
-    return Response.json({ error: "Error interno al registrar el escrow." }, { status: 500 });
+    if (e instanceof ErrorXdr) return Response.json({ error: e.message }, { status: 400 });
+    return respuestaGenerica("escrow/crear/confirmar", e, 500);
   }
 }

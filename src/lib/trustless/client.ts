@@ -11,29 +11,33 @@ import type {
   UnsignedTx,
 } from "./types";
 
+/** Mensaje genérico para el cliente: el detalle del proveedor solo se registra en el servidor. */
+export const MSG_TRUSTLESS = "No se pudo completar la operación con Trustless Work. Intenta de nuevo.";
+
 export class TrustlessError extends Error {
   constructor(
-    message: string,
+    detalle: string,
     public readonly status?: number,
   ) {
-    super(message);
+    super(MSG_TRUSTLESS);
     this.name = "TrustlessError";
+    this.detalle = detalle;
   }
+  /** Detalle del proveedor: SOLO para logs del servidor; no devolver al cliente. */
+  readonly detalle: string;
+}
+
+/** Registra el detalle en el servidor (nunca incluye la llave) y devuelve el error genérico. */
+function fallar(detalle: string, status?: number): TrustlessError {
+  console.error(`[trustless] ${status ?? "-"} ${detalle}`);
+  return new TrustlessError(detalle, status);
 }
 
 function config(): { url: string; key: string } {
   const url = process.env.TRUSTLESS_API_URL?.trim();
   const key = process.env.TRUSTLESS_API_KEY?.trim();
-  if (!url) {
-    throw new TrustlessError(
-      "Falta la variable de entorno TRUSTLESS_API_URL (testnet: https://dev.api.trustlesswork.com).",
-    );
-  }
-  if (!key) {
-    throw new TrustlessError(
-      "Falta la variable de entorno TRUSTLESS_API_KEY (se solicita en dapp.trustlesswork.com > Settings > API Keys).",
-    );
-  }
+  if (!url) throw fallar("Falta la variable de entorno TRUSTLESS_API_URL.");
+  if (!key) throw fallar("Falta la variable de entorno TRUSTLESS_API_KEY.");
   return { url: url.replace(/\/+$/, ""), key };
 }
 
@@ -50,11 +54,10 @@ async function request<T>(
       headers: { "Content-Type": "application/json", "x-api-key": key },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      signal: AbortSignal.timeout(30000),
     });
   } catch (e) {
-    throw new TrustlessError(
-      `No se pudo conectar con Trustless Work: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    throw fallar(`No se pudo conectar: ${e instanceof Error ? e.message : String(e)}`);
   }
   const text = await res.text();
   let data: unknown = null;
@@ -68,16 +71,7 @@ async function request<T>(
       data && typeof data === "object" && "message" in data
         ? String((data as { message: unknown }).message)
         : text.slice(0, 300);
-    const hint =
-      res.status === 401
-        ? " (clave de API inválida o ausente)"
-        : res.status === 429
-          ? " (límite de 50 peticiones/60 s)"
-          : "";
-    throw new TrustlessError(
-      `Trustless Work respondió ${res.status}${hint}: ${msg}`,
-      res.status,
-    );
+    throw fallar(`${method} ${path.split("?")[0]} respondió ${res.status}: ${msg}`, res.status);
   }
   return data as T;
 }
@@ -85,9 +79,7 @@ async function request<T>(
 async function unsigned(path: string, body: unknown): Promise<UnsignedTx> {
   const r = await request<{ unsignedTransaction?: string }>("POST", path, body);
   if (!r?.unsignedTransaction) {
-    throw new TrustlessError(
-      "Trustless Work no devolvió unsignedTransaction.",
-    );
+    throw fallar("No devolvió unsignedTransaction.");
   }
   return { xdr: r.unsignedTransaction };
 }
@@ -158,10 +150,10 @@ export async function getEscrow(
  */
 export function copToUsdc(cop: number, tasa: number): number {
   if (!Number.isFinite(cop) || cop < 0) {
-    throw new TrustlessError("El monto en COP debe ser un número no negativo.");
+    throw new RangeError("El monto en COP debe ser un número no negativo.");
   }
   if (!Number.isFinite(tasa) || tasa <= 0) {
-    throw new TrustlessError("La tasa COP/USDC debe ser mayor que cero.");
+    throw new RangeError("La tasa COP/USDC debe ser mayor que cero.");
   }
   return Math.round((cop / tasa) * 1e7) / 1e7;
 }
