@@ -10,6 +10,34 @@ export default function Donar({ campanaId, restante }: { campanaId: string; rest
   const [paso, setPaso] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [hash, setHash] = useState<string | null>(null);
+  // XDR ya firmado cuyo registro falló: se reintenta el MISMO envío (no se firma ni se cobra de nuevo).
+  const [firmado, setFirmado] = useState<{ signedXdr: string; monto: number } | null>(null);
+
+  async function confirmar(signedXdr: string, n: number) {
+    setPaso("Enviando a la red…");
+    try {
+      const c = await post("/api/aportes/confirmar", { campanaId, monto: n, anonimo, signedXdr });
+      setFirmado(null);
+      setHash(String(c.hash));
+    } catch (err) {
+      setFirmado({ signedXdr, monto: n });
+      throw err;
+    }
+  }
+
+  async function reintentar() {
+    if (!firmado) return;
+    setCargando(true);
+    setError(null);
+    try {
+      await confirmar(firmado.signedXdr, firmado.monto);
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "No se completó el registro.");
+    } finally {
+      setCargando(false);
+      setPaso("");
+    }
+  }
 
   async function donar(e: React.FormEvent) {
     e.preventDefault();
@@ -23,9 +51,7 @@ export default function Donar({ campanaId, restante }: { campanaId: string; rest
       const p = await post("/api/aportes/preparar", { campanaId, monto: n, anonimo });
       setPaso("Firma el aporte en tu wallet…");
       const signedXdr = await firmarConWallet(String(p.xdr));
-      setPaso("Enviando a la red…");
-      const c = await post("/api/aportes/confirmar", { campanaId, monto: n, anonimo, signedXdr });
-      setHash(String(c.hash));
+      await confirmar(signedXdr, n);
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "No se completó el aporte.");
     } finally {
@@ -67,10 +93,18 @@ export default function Donar({ campanaId, restante }: { campanaId: string; rest
         Aportar de forma anónima
       </label>
       <p className="text-xs text-slate-500">Tu nombre no se mostrará en vistas públicas; la plataforma y el equipo de Renova sí conocen tu aporte.</p>
-      <button type="submit" disabled={cargando} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60">
+      <button type="submit" disabled={cargando || firmado !== null} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60">
         {cargando ? paso || "Procesando…" : "Aportar"}
       </button>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {firmado && (
+        <div className="text-sm text-slate-700">
+          <p>Tu transacción ya está firmada: no la firmes otra vez. Pulsa «Reintentar registro» para volver a confirmarla.</p>
+          <button type="button" onClick={reintentar} disabled={cargando} className="mt-2 rounded-lg border border-emerald-700 px-4 py-2 font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-60">
+            Reintentar registro
+          </button>
+        </div>
+      )}
     </form>
   );
 }

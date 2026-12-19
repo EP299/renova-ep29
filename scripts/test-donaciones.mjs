@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate } from "./lib/db.mjs";
-import { puedeAportar, registrarAporte, montoFondeado, metaUsdc } from "../src/lib/dominio/donaciones.ts";
+import { puedeAportar, registrarAporte, montoFondeado, metaUsdc, reservarAporte, confirmarAporte, marcarAporteFallido, reconciliarPendientes } from "../src/lib/dominio/donaciones.ts";
 import { puedeDonar } from "../src/lib/dominio/donadores.ts";
 import { montoFondeado as fondeadoCop } from "../src/lib/dominio/campanas.ts";
 
@@ -93,6 +93,63 @@ await check("plazo vencido se rechaza", async () => {
 });
 await check("donador no verificado no puede donar (puedeDonar)", async () => {
   eq(await puedeDonar(client, ud2.id), false, "pendiente"); eq(await puedeDonar(client, ud.id), true, "verificado");
+});
+
+// --- Reserva pendiente antes de enviar, sobrefondeo y reconciliación ---
+const cR = await campana();
+const estAp = async (h) => (await pg.query("SELECT estado FROM aporte WHERE tx_hash=$1", [h])).rows[0]?.estado;
+await check("reservar crea 'pendiente' y cuenta para el restante sin contar como fondeado", async () => {
+  const r = await reservarAporte(client, { campanaId: cR, donadorId: d1.id, monto: "60", txHash: "P1", anonimo: false });
+  eq(r.estado, "pendiente", "estado"); eq(r.repetido, false, "repetido");
+  eq(await montoFondeado(client, cR), 0, "fondeado");
+  eq((await puedeAportar(client, cR, 41)).ok, false, "41 excede"); eq((await puedeAportar(client, cR, 40)).ok, true, "40 cabe");
+});
+await check("reservar es idempotente por tx_hash", async () => {
+  const r = await reservarAporte(client, { campanaId: cR, donadorId: d1.id, monto: 60, txHash: "P1", anonimo: false });
+  eq(r.repetido, true, "repetido"); eq(await nAportes(cR), 1, "filas");
+});
+await rechaza("segunda reserva que supera la meta (carrera) se rechaza", () =>
+  reservarAporte(client, { campanaId: cR, donadorId: d1.id, monto: 50, txHash: "P2", anonimo: false }), /falta por financiar/);
+await check("la reserva rechazada no deja fila", async () => eq(await estAp("P2"), undefined, "P2"));
+await check("reserva dentro del cupo restante se acepta", async () => {
+  await reservarAporte(client, { campanaId: cR, donadorId: d1.id, monto: 40, txHash: "P3", anonimo: false });
+  eq(await estAp("P3"), "pendiente", "P3");
+});
+await rechaza("reserva sobre campaña no publicada/vencida se revalida dentro de la transacción", async () => {
+  const cv = await campana("publicada", -1);
+  await reservarAporte(client, { campanaId: cv, donadorId: d1.id, monto: 1, txHash: "PV", anonimo: false });
+}, /plazo/);
+await check("pendiente de más de 15 min deja de reservar cupo", async () => {
+  await pg.query("UPDATE aporte SET fecha = now() - interval '20 minutes' WHERE tx_hash='P3'");
+  eq((await puedeAportar(client, cR, 40)).ok, true, "libre otra vez");
+  await pg.query("UPDATE aporte SET fecha = now() WHERE tx_hash='P3'");
+});
+await check("confirmarAporte: pendiente -> confirmado, idempotente, y transición al llegar a la meta", async () => {
+  const a = await confirmarAporte(client, "P1"); eq(a.repetido, false, "rep"); eq(a.metaAlcanzada, false, "meta");
+  const b = await confirmarAporte(client, "P3"); eq(b.metaAlcanzada, true, "meta"); eq(await estadoDe(cR), "en_ejecucion", "estado");
+  const c = await confirmarAporte(client, "P3"); eq(c.repetido, true, "repetido");
+  eq((await pg.query("SELECT count(*)::int n FROM historial_estado WHERE campana_id=$1 AND estado_nuevo='en_ejecucion'", [cR])).rows[0].n, 1, "historial");
+  eq(await montoFondeado(client, cR), 100, "fondeado");
+});
+await rechaza("confirmarAporte de un hash desconocido falla", () => confirmarAporte(client, "NOEXISTE"), /no encontrado/);
+await check("marcarAporteFallido libera el cupo y no toca confirmados", async () => {
+  const c = await campana();
+  await reservarAporte(client, { campanaId: c, donadorId: d1.id, monto: 100, txHash: "F1", anonimo: false });
+  eq((await puedeAportar(client, c, 1)).ok, false, "lleno");
+  eq(await marcarAporteFallido(client, "F1"), true, "marcó"); eq((await puedeAportar(client, c, 100)).ok, true, "libre");
+  eq(await marcarAporteFallido(client, "H1"), false, "confirmado intacto");
+});
+await check("reconciliar: exitosa confirma, fallida y 404 viejo -> fallido, reciente sin cambio", async () => {
+  const c = await campana();
+  const mk = (h, m, min) => pg.query("INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash, estado, fecha) VALUES ($1,$2,$3,$4,'pendiente', now() - ($5 || ' minutes')::interval)", [c, d1.id, m, h, String(min)]);
+  await mk("R_OK", 10, 3); await mk("R_FAIL", 10, 3); await mk("R_404_VIEJO", 10, 20); await mk("R_404_NUEVO", 10, 5); await mk("R_RECIENTE", 10, 1);
+  const red = { R_OK: "exitosa", R_FAIL: "fallida", R_404_VIEJO: "no_encontrada", R_404_NUEVO: "no_encontrada", R_RECIENTE: "exitosa" };
+  const r = await reconciliarPendientes(client, async (h) => red[h]);
+  eq(r.confirmados, 1, "confirmados"); eq(r.fallidos, 2, "fallidos"); eq(r.revisados, 4, "revisados");
+  eq(await estAp("R_OK"), "confirmado", "ok"); eq(await estAp("R_FAIL"), "fallido", "fail"); eq(await estAp("R_404_VIEJO"), "fallido", "viejo");
+  eq(await estAp("R_404_NUEVO"), "pendiente", "nuevo"); eq(await estAp("R_RECIENTE"), "pendiente", "reciente");
+  const r2 = await reconciliarPendientes(client, async (h) => red[h]);
+  eq(r2.confirmados, 0, "idempotente");
 });
 
 for (const [ok, n] of res) console.log(`${ok ? "OK  " : "FALLA"} ${n}`);

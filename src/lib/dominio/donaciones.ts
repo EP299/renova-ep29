@@ -9,6 +9,12 @@ export type Ejecutor = {
 };
 
 const EPS = 1e-9;
+
+/** Minutos que un aporte 'pendiente' (enviado o por enviar) reserva cupo en la meta. */
+export const MIN_RESERVA = 15;
+
+/** Error de regla de negocio de aportes (mensaje apto para el usuario). */
+export class ErrorAporte extends Error {}
 const r7 = (n: number) => Math.round(n * 1e7) / 1e7;
 
 /** COP -> USDC con tasa congelada (mismo cálculo y redondeo que copToUsdc del cliente Trustless Work). */
@@ -21,6 +27,21 @@ export async function montoFondeado(ex: Ejecutor, campanaId: string): Promise<nu
   const r = await ex.query(
     "SELECT COALESCE(SUM(monto_usdc), 0) AS t FROM aporte WHERE campana_id = $1 AND estado = 'confirmado'",
     [campanaId],
+  );
+  return r7(Number(r.rows[0].t));
+}
+
+/**
+ * Confirmados + pendientes recientes (reservan cupo mientras llega la confirmación).
+ * `excluirHash` omite el propio aporte al re-evaluarlo.
+ */
+export async function montoComprometido(ex: Ejecutor, campanaId: string, ahora: Date = new Date(), excluirHash: string | null = null): Promise<number> {
+  const r = await ex.query(
+    `SELECT COALESCE(SUM(monto_usdc), 0) AS t FROM aporte
+      WHERE campana_id = $1
+        AND (estado = 'confirmado' OR (estado = 'pendiente' AND fecha > $2::timestamptz - make_interval(mins => $4::int)))
+        AND ($3::text IS NULL OR tx_hash <> $3::text)`,
+    [campanaId, ahora.toISOString(), excluirHash, MIN_RESERVA],
   );
   return r7(Number(r.rows[0].t));
 }
@@ -48,12 +69,17 @@ export function montoValido(monto: unknown): monto is number {
   return typeof monto === "number" && Number.isFinite(monto) && monto > 0 && Number(monto.toFixed(7)) === monto;
 }
 
-/** ¿Se puede aportar `monto` ahora? Campaña publicada, plazo vigente, monto válido y sin pasar el restante. */
+/**
+ * ¿Se puede aportar `monto` ahora? Campaña publicada, plazo vigente, monto válido y sin pasar el restante
+ * (el restante descuenta confirmados Y pendientes recientes). Para que sea fiable ante concurrencia,
+ * llamar dentro de la transacción con la campaña bloqueada (reservarAporte lo hace).
+ */
 export async function puedeAportar(
   ex: Ejecutor,
   campanaId: string,
   monto: unknown,
   ahora: Date = new Date(),
+  excluirHash: string | null = null,
 ): Promise<ResultadoAporte> {
   const c = await ex.query("SELECT estado, plazo_financiacion FROM campana WHERE id = $1", [campanaId]);
   const f = c.rows[0];
@@ -69,7 +95,7 @@ export async function puedeAportar(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo calcular la meta." };
   }
-  const fondeado = await montoFondeado(ex, campanaId);
+  const fondeado = await montoComprometido(ex, campanaId, ahora, excluirHash);
   const resto = restante(meta, fondeado);
   if (monto > resto + EPS) {
     return { ok: false, error: `El monto supera lo que falta por financiar (${resto} USDC).` };
@@ -90,85 +116,163 @@ export type AporteRegistrado = {
   metaAlcanzada: boolean;
 };
 
-/**
- * Registra un aporte ya enviado a la red como 'confirmado'. Idempotente por tx_hash:
- * repetir el mismo hash devuelve la fila existente; un 'fallido'/'pendiente' previo se confirma.
- * Si el total confirmado alcanza la meta, la campaña pasa de publicada a en_ejecucion (SRS v0.3).
- * Lanza Error si el hash pertenece a otro aporte (otra campaña o donador).
- */
-export async function registrarAporte(
-  ex: Ejecutor,
-  p: { campanaId: string; donadorId: string; monto: number; txHash: string; anonimo: boolean },
-): Promise<AporteRegistrado> {
-  if (!p.txHash || typeof p.txHash !== "string") throw new Error("Falta el hash de la transacción.");
-  if (!montoValido(p.monto)) throw new Error("Monto no válido.");
+export type Reserva = { id: string; estado: "pendiente" | "confirmado"; repetido: boolean };
+
+async function conTransaccion<T>(ex: Ejecutor, fn: () => Promise<T>): Promise<T> {
   await ex.query("BEGIN");
   try {
-    // Bloquea la campaña: serializa el cálculo del total y la transición.
-    const c = await ex.query("SELECT id FROM campana WHERE id = $1 FOR UPDATE", [p.campanaId]);
-    if (!c.rows[0]) throw new Error("Campaña no encontrada.");
-
-    const previo = (await ex.query("SELECT id, campana_id, donador_id, monto_usdc, anonimo, estado FROM aporte WHERE tx_hash = $1", [p.txHash])).rows[0];
-    let fila: { id: string; anonimo: boolean; estado: string };
-    let repetido = false;
-    if (previo) {
-      if (previo.campana_id !== p.campanaId || previo.donador_id !== p.donadorId) {
-        throw new Error("Ese hash de transacción ya está registrado en otro aporte.");
-      }
-      if (previo.estado === "confirmado") {
-        repetido = true;
-        fila = previo;
-      } else {
-        fila = (await ex.query(
-          "UPDATE aporte SET estado = 'confirmado', monto_usdc = $2, anonimo = $3 WHERE id = $1 RETURNING id, anonimo, estado",
-          [previo.id, p.monto, p.anonimo],
-        )).rows[0];
-      }
-    } else {
-      fila = (await ex.query(
-        `INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash, anonimo, estado)
-         VALUES ($1,$2,$3,$4,$5,'confirmado') RETURNING id, anonimo, estado`,
-        [p.campanaId, p.donadorId, p.monto, p.txHash, p.anonimo],
-      )).rows[0];
-    }
-
-    let metaAlcanzada = false;
-    if (!repetido) {
-      const meta = await metaUsdc(ex, p.campanaId);
-      const total = await montoFondeado(ex, p.campanaId);
-      if (total + EPS >= meta) {
-        const u = await ex.query(
-          "UPDATE campana SET estado = 'en_ejecucion' WHERE id = $1 AND estado = 'publicada' RETURNING id",
-          [p.campanaId],
-        );
-        if (u.rows[0]) {
-          metaAlcanzada = true;
-          await ex.query(
-            `INSERT INTO historial_estado (campana_id, estado_anterior, estado_nuevo, comentario, usuario_id)
-             VALUES ($1,'publicada','en_ejecucion','Meta de financiación alcanzada',NULL)`,
-            [p.campanaId],
-          );
-        }
-      }
-    }
+    const r = await fn();
     await ex.query("COMMIT");
-    return {
-      id: fila.id,
-      campanaId: p.campanaId,
-      monto: p.monto,
-      txHash: p.txHash,
-      anonimo: fila.anonimo,
-      estado: "confirmado",
-      repetido,
-      metaAlcanzada,
-    };
+    return r;
   } catch (e) {
     try { await ex.query("ROLLBACK"); } catch { /* conservar el error original */ }
     throw e;
   }
 }
 
-/** ¿Ya hay un aporte confirmado con ese hash? (para no reenviar un reintento). */
+/**
+ * Paso 1 (ANTES de enviar la transacción): registra el aporte como 'pendiente'. Bajo SELECT ... FOR UPDATE
+ * de la campaña vuelve a validar estado, plazo y restante (contando pendientes recientes), así dos
+ * aportes simultáneos no pueden pasar la meta. Idempotente por tx_hash.
+ * Lanza ErrorAporte si no cabe o si el hash pertenece a otro aporte.
+ */
+export async function reservarAporte(
+  ex: Ejecutor,
+  p: { campanaId: string; donadorId: string; monto: number | string; txHash: string; anonimo: boolean; ahora?: Date },
+): Promise<Reserva> {
+  if (!p.txHash || typeof p.txHash !== "string") throw new ErrorAporte("Falta el hash de la transacción.");
+  const monto = Number(p.monto);
+  if (!montoValido(monto)) throw new ErrorAporte("Monto no válido.");
+  const ahora = p.ahora ?? new Date();
+  return conTransaccion(ex, async () => {
+    const c = await ex.query("SELECT id FROM campana WHERE id = $1 FOR UPDATE", [p.campanaId]);
+    if (!c.rows[0]) throw new ErrorAporte("Campaña no encontrada.");
+    const previo = (await ex.query(
+      `SELECT id, campana_id, donador_id, estado,
+              (fecha > $2::timestamptz - make_interval(mins => $3::int)) AS fresco
+         FROM aporte WHERE tx_hash = $1`,
+      [p.txHash, ahora.toISOString(), MIN_RESERVA],
+    )).rows[0];
+    if (previo) {
+      if (previo.campana_id !== p.campanaId || previo.donador_id !== p.donadorId) {
+        throw new ErrorAporte("Ese hash de transacción ya está registrado en otro aporte.");
+      }
+      if (previo.estado === "confirmado") return { id: previo.id, estado: "confirmado" as const, repetido: true };
+      if (previo.estado === "pendiente" && previo.fresco) return { id: previo.id, estado: "pendiente" as const, repetido: true };
+    }
+    // Nuevo, fallido o pendiente vencido: debe caber (sin contar su propia fila).
+    const v = await puedeAportar(ex, p.campanaId, monto, ahora, p.txHash);
+    if (!v.ok) throw new ErrorAporte(v.error);
+    let id: string;
+    if (previo) {
+      id = (await ex.query(
+        "UPDATE aporte SET estado = 'pendiente', monto_usdc = $2, anonimo = $3, fecha = $4::timestamptz WHERE id = $1 RETURNING id",
+        [previo.id, String(p.monto), p.anonimo, ahora.toISOString()],
+      )).rows[0].id;
+    } else {
+      id = (await ex.query(
+        `INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash, anonimo, estado, fecha)
+         VALUES ($1,$2,$3,$4,$5,'pendiente',$6::timestamptz) RETURNING id`,
+        [p.campanaId, p.donadorId, String(p.monto), p.txHash, p.anonimo, ahora.toISOString()],
+      )).rows[0].id;
+    }
+    return { id, estado: "pendiente" as const, repetido: false };
+  });
+}
+
+/**
+ * Paso 3 (tras confirmar en la red): pasa el aporte a 'confirmado' y, bajo el mismo bloqueo de la campaña,
+ * hace la transición a en_ejecucion si se alcanzó la meta. Idempotente. Acepta venir de pendiente o fallido
+ * (la red es la fuente de verdad: si la transacción tuvo éxito, el aporte existe).
+ */
+export async function confirmarAporte(ex: Ejecutor, txHash: string): Promise<AporteRegistrado> {
+  if (!txHash || typeof txHash !== "string") throw new ErrorAporte("Falta el hash de la transacción.");
+  return conTransaccion(ex, async () => {
+    const a0 = (await ex.query("SELECT campana_id FROM aporte WHERE tx_hash = $1", [txHash])).rows[0];
+    if (!a0) throw new ErrorAporte("Aporte no encontrado.");
+    // Bloquea la campaña: serializa el cálculo del total y la transición.
+    await ex.query("SELECT id FROM campana WHERE id = $1 FOR UPDATE", [a0.campana_id]);
+    const a = (await ex.query("SELECT id, campana_id, monto_usdc, anonimo, estado FROM aporte WHERE tx_hash = $1", [txHash])).rows[0];
+    const base = { id: a.id as string, campanaId: a.campana_id as string, monto: Number(a.monto_usdc), txHash, anonimo: a.anonimo as boolean, estado: "confirmado" };
+    if (a.estado === "confirmado") return { ...base, repetido: true, metaAlcanzada: false };
+
+    await ex.query("UPDATE aporte SET estado = 'confirmado' WHERE id = $1", [a.id]);
+    let metaAlcanzada = false;
+    const meta = await metaUsdc(ex, a.campana_id);
+    const total = await montoFondeado(ex, a.campana_id);
+    if (total + EPS >= meta) {
+      const u = await ex.query(
+        "UPDATE campana SET estado = 'en_ejecucion' WHERE id = $1 AND estado = 'publicada' RETURNING id",
+        [a.campana_id],
+      );
+      if (u.rows[0]) {
+        metaAlcanzada = true;
+        await ex.query(
+          `INSERT INTO historial_estado (campana_id, estado_anterior, estado_nuevo, comentario, usuario_id)
+           VALUES ($1,'publicada','en_ejecucion','Meta de financiación alcanzada',NULL)`,
+          [a.campana_id],
+        );
+      }
+    }
+    return { ...base, repetido: false, metaAlcanzada };
+  });
+}
+
+/** La red rechazó la transacción de forma definitiva: libera el cupo reservado. Solo afecta a 'pendiente'. */
+export async function marcarAporteFallido(ex: Ejecutor, txHash: string): Promise<boolean> {
+  const r = await ex.query("UPDATE aporte SET estado = 'fallido' WHERE tx_hash = $1 AND estado = 'pendiente' RETURNING id", [txHash]);
+  return Boolean(r.rows[0]);
+}
+
+/**
+ * Registra un aporte ya enviado a la red como 'confirmado' (reserva + confirmación). Idempotente por tx_hash.
+ * Si el total confirmado alcanza la meta, la campaña pasa de publicada a en_ejecucion (SRS v0.3).
+ * Lanza ErrorAporte si el hash pertenece a otro aporte o si no cabe en la meta.
+ */
+export async function registrarAporte(
+  ex: Ejecutor,
+  p: { campanaId: string; donadorId: string; monto: number | string; txHash: string; anonimo: boolean },
+): Promise<AporteRegistrado> {
+  await reservarAporte(ex, p);
+  return confirmarAporte(ex, p.txHash);
+}
+
+export type EstadoRed = "exitosa" | "fallida" | "no_encontrada" | "desconocido";
+
+/**
+ * Reconcilia aportes 'pendiente' con más de `minSeg` segundos: consulta la red (inyectada) y
+ * exitosa -> confirmado; fallida -> fallido; no_encontrada tras MIN_RESERVA minutos -> fallido.
+ */
+export async function reconciliarPendientes(
+  ex: Ejecutor,
+  consultar: (txHash: string) => Promise<EstadoRed>,
+  o: { ahora?: Date; minSeg?: number; limite?: number } = {},
+): Promise<{ revisados: number; confirmados: number; fallidos: number; sinCambio: number; errores: number }> {
+  const ahora = o.ahora ?? new Date();
+  const minSeg = o.minSeg ?? 120;
+  const filas = (await ex.query(
+    `SELECT tx_hash, EXTRACT(EPOCH FROM ($1::timestamptz - fecha))::int AS edad FROM aporte
+      WHERE estado = 'pendiente' AND fecha <= $1::timestamptz - make_interval(secs => $2::int)
+      ORDER BY fecha LIMIT $3::int`,
+    [ahora.toISOString(), minSeg, o.limite ?? 50],
+  )).rows;
+  const r = { revisados: filas.length, confirmados: 0, fallidos: 0, sinCambio: 0, errores: 0 };
+  for (const f of filas) {
+    try {
+      const est = await consultar(f.tx_hash);
+      if (est === "exitosa") { await confirmarAporte(ex, f.tx_hash); r.confirmados++; }
+      else if (est === "fallida" || (est === "no_encontrada" && Number(f.edad) >= MIN_RESERVA * 60)) {
+        if (await marcarAporteFallido(ex, f.tx_hash)) r.fallidos++; else r.sinCambio++;
+      } else r.sinCambio++;
+    } catch (e) {
+      console.error("[reconciliar]", e instanceof Error ? e.message : e);
+      r.errores++;
+    }
+  }
+  return r;
+}
+
+/** Aporte con ese hash (cualquier estado), para reintentos. */
 export async function aportePorHash(ex: Ejecutor, txHash: string) {
   const r = await ex.query("SELECT id, campana_id, donador_id, monto_usdc, anonimo, estado FROM aporte WHERE tx_hash = $1", [txHash]);
   return r.rows[0] ?? null;
