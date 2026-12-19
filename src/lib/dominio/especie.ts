@@ -229,9 +229,13 @@ export async function avanzarDonacion(ex: Ejecutor, donacionId: string, nuevo: E
 }
 
 /** El grupo receptor confirma la recepción con evidencia (RF-54). La donación debe estar en tránsito. RS acepta después. */
-export async function confirmarRecepcion(ex: Ejecutor, donacionId: string, usuarioId: string, evidenciaSha256: string, evidenciaKey: string, zona?: string): Promise<void> {
-  if (!/^[0-9a-f]{64}$/i.test(evidenciaSha256 ?? "")) throw new ErrorEspecie("La evidencia debe incluir su hash SHA-256.");
-  if (!evidenciaKey) throw new ErrorEspecie("Falta el archivo de evidencia.");
+export async function confirmarRecepcion(
+  ex: Ejecutor, donacionId: string, usuarioId: string,
+  e: { sha256: string; key: string; zona?: string; cumplePrivacidad: boolean },
+): Promise<void> {
+  if (!/^[0-9a-f]{64}$/i.test(e.sha256 ?? "")) throw new ErrorEspecie("La evidencia debe incluir su hash SHA-256.");
+  if (!e.key) throw new ErrorEspecie("Falta el archivo de evidencia.");
+  if (!e.cumplePrivacidad) throw new ErrorEspecie("Confirma que la evidencia cumple la política de privacidad (sin rostros identificables de menores ni datos personales).");
   await enTransaccion(ex, async (c) => {
     const f = (await c.query(
       `SELECT de.estado, de.recepcion_confirmada_en, g.usuario_id AS grupo_usuario
@@ -241,15 +245,41 @@ export async function confirmarRecepcion(ex: Ejecutor, donacionId: string, usuar
     if (!f) throw new ErrorEspecie("La donación no existe.");
     if (f.grupo_usuario !== usuarioId) throw new ErrorEspecie("Solo el grupo receptor confirma la recepción.");
     if (f.estado !== "en_transito") throw new ErrorEspecie("Solo se confirma la recepción de una donación en tránsito.");
-    if (f.recepcion_confirmada_en != null) throw new ErrorEspecie("La recepción ya fue confirmada.");
+    if (f.recepcion_confirmada_en != null) throw new ErrorEspecie("La recepción ya fue confirmada; espera la revisión de RS.");
     await c.query("UPDATE donacion_especie SET recepcion_confirmada_por = $1, recepcion_confirmada_en = now() WHERE id = $2", [usuarioId, donacionId]);
     await c.query(
       `INSERT INTO movimiento_custodia (donacion_id, estado, zona, nota, evidencia_sha256, evidencia_key, usuario_id)
        VALUES ($1,'en_transito',$2,'Recepción confirmada por el grupo',$3,$4,$5)`,
-      [donacionId, zona ? limpiar(zona).slice(0, 80) : null, evidenciaSha256.toLowerCase(), evidenciaKey, usuarioId],
+      [donacionId, e.zona ? limpiar(e.zona).slice(0, 80) : null, e.sha256.toLowerCase(), e.key, usuarioId],
     );
     await auditar(c, usuarioId, "especie:recepcion_confirmada", donacionId);
   });
+}
+
+/** RS devuelve la confirmación (evidencia insuficiente o con datos privados): el grupo puede volver a confirmar. */
+export async function rechazarRecepcion(ex: Ejecutor, donacionId: string, actor: Actor, motivo: string): Promise<void> {
+  if (!esRS(actor.rol)) throw new ErrorEspecie("Solo RS revisa la recepción.");
+  const m = limpiar(motivo);
+  if (m.length < 5) throw new ErrorEspecie("El motivo es obligatorio (mínimo 5 caracteres).");
+  await enTransaccion(ex, async (c) => {
+    const f = (await c.query("SELECT estado, recepcion_confirmada_en FROM donacion_especie WHERE id = $1 FOR UPDATE", [donacionId])).rows[0];
+    if (!f) throw new ErrorEspecie("La donación no existe.");
+    if (f.estado !== "en_transito" || f.recepcion_confirmada_en == null) throw new ErrorEspecie("No hay una recepción pendiente de revisar.");
+    await c.query("UPDATE donacion_especie SET recepcion_confirmada_por = NULL, recepcion_confirmada_en = NULL WHERE id = $1", [donacionId]);
+    await c.query(
+      "INSERT INTO movimiento_custodia (donacion_id, estado, nota, usuario_id) VALUES ($1,'en_transito',$2,$3)",
+      [donacionId, `Recepción devuelta por RS: ${m}`.slice(0, 300), actor.usuarioId],
+    );
+    await auditar(c, actor.usuarioId, "especie:recepcion_rechazada", donacionId);
+  });
+}
+
+/** Clave del archivo de la última evidencia de recepción (para que RS la revise). */
+export async function evidenciaRecepcion(ex: Consulta, donacionId: string): Promise<{ key: string; sha256: string } | null> {
+  const r = (await ex.query(
+    "SELECT evidencia_key, evidencia_sha256 FROM movimiento_custodia WHERE donacion_id = $1 AND evidencia_key IS NOT NULL ORDER BY fecha DESC, id DESC LIMIT 1", [donacionId],
+  )).rows[0];
+  return r ? { key: String(r.evidencia_key), sha256: String(r.evidencia_sha256) } : null;
 }
 
 export async function donacionEspecie(ex: Consulta, id: string): Promise<DonacionEspecie | null> {
@@ -265,29 +295,37 @@ export async function donacionesDelDonador(ex: Consulta, usuarioId: string): Pro
   return r.rows.map(mapear);
 }
 
-/** Movimientos sin el detalle privado (apto para el donador y el público agregado). */
-export async function movimientos(ex: Consulta, donacionId: string): Promise<MovimientoCustodia[]> {
+export type MovimientoDetallado = MovimientoCustodia & { detalle: string | null };
+
+/**
+ * Línea de tiempo de custodia. El detalle privado (sede, dirección) solo se incluye con `conDetalle`
+ * (grupo, RS y donador dueño); la vista pública nunca debe pedirlo.
+ */
+export async function movimientos(ex: Consulta, donacionId: string, opciones: { conDetalle?: boolean } = {}): Promise<MovimientoDetallado[]> {
   const r = await ex.query(
-    "SELECT estado, zona, nota, evidencia_sha256, usuario_id, fecha FROM movimiento_custodia WHERE donacion_id = $1 ORDER BY fecha, id", [donacionId],
+    "SELECT estado, zona, nota, evidencia_sha256, usuario_id, fecha, detalle_privado FROM movimiento_custodia WHERE donacion_id = $1 ORDER BY fecha, id", [donacionId],
   );
   return r.rows.map((m) => ({
     estado: String(m.estado) as EstadoEspecie, zona: (m.zona as string | null) ?? null, nota: (m.nota as string | null) ?? null,
     evidenciaSha256: (m.evidencia_sha256 as string | null) ?? null, usuarioId: (m.usuario_id as string | null) ?? null, fecha: m.fecha as Date,
+    detalle: opciones.conDetalle ? ((m.detalle_privado as string | null) ?? null) : null,
   }));
 }
 
 export type FilaEspecie = DonacionEspecie & { campanaTitulo: string; donador: string };
 
 /** Listado con título de campaña y nombre del donador. Filtra por estados y/o por el usuario dueño. */
-export async function listarEspecie(ex: Consulta, f: { estados?: EstadoEspecie[]; donadorUsuarioId?: string } = {}): Promise<FilaEspecie[]> {
+export async function listarEspecie(ex: Consulta, f: { estados?: EstadoEspecie[]; donadorUsuarioId?: string; grupoUsuarioId?: string } = {}): Promise<FilaEspecie[]> {
   const cond: string[] = [];
   const p: unknown[] = [];
   if (f.estados?.length) { p.push(f.estados); cond.push(`de.estado = ANY($${p.length}::text[])`); }
   if (f.donadorUsuarioId) { p.push(f.donadorUsuarioId); cond.push(`d.usuario_id = $${p.length}`); }
+  if (f.grupoUsuarioId) { p.push(f.grupoUsuarioId); cond.push(`g.usuario_id = $${p.length}`); }
   const r = await ex.query(
     `SELECT de.*, ca.titulo AS campana_titulo, d.nombre_o_razon_social AS donador_nombre
        FROM donacion_especie de
        JOIN campana ca ON ca.id = de.campana_id
+       JOIN grupo g ON g.id = ca.grupo_id
        LEFT JOIN donador d ON d.id = de.donador_id
       ${cond.length ? "WHERE " + cond.join(" AND ") : ""}
       ORDER BY de.creada_en DESC`, p,

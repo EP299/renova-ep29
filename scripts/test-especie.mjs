@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
 import {
-  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, movimientos, ErrorEspecie,
+  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, movimientos, ErrorEspecie,
 } from "../src/lib/dominio/especie.ts";
 import { transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
 
@@ -110,10 +110,11 @@ await check("tránsito: dueño o RS, con zona; otro donador no", async () => {
 });
 await check("entrega: exige confirmación del grupo con evidencia; solo el grupo dueño; RS acepta", async () => {
   await falla(() => avanzarDonacion(client, id, "entregada", RS), /confirmar la recepci/, "sin confirmar");
-  await falla(() => confirmarRecepcion(client, id, otroGrupoU, HASH, "k"), /Solo el grupo receptor/, "otro grupo");
-  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, "xyz", "k"), /SHA-256/, "hash inválido");
-  await confirmarRecepcion(client, id, grupo.usuario_id, HASH.toUpperCase(), "evidencias/especie/x.jpg", "Barranquilla");
-  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, HASH, "k"), /ya fue confirmada/, "doble confirmación");
+  await falla(() => confirmarRecepcion(client, id, otroGrupoU, { sha256: HASH, key: "k", cumplePrivacidad: true }), /Solo el grupo receptor/, "otro grupo");
+  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, { sha256: "xyz", key: "k", cumplePrivacidad: true }), /SHA-256/, "hash inválido");
+  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, { sha256: HASH, key: "k", cumplePrivacidad: false }), /privacidad/, "sin privacidad");
+  await confirmarRecepcion(client, id, grupo.usuario_id, { sha256: HASH.toUpperCase(), key: "evidencias/especie/x.jpg", zona: "Barranquilla", cumplePrivacidad: true });
+  await falla(() => confirmarRecepcion(client, id, grupo.usuario_id, { sha256: HASH, key: "k", cumplePrivacidad: true }), /ya fue confirmada/, "doble confirmación");
   await falla(() => avanzarDonacion(client, id, "entregada", G), /Solo RS/, "el grupo no acepta");
   await avanzarDonacion(client, id, "entregada", RS);
   eq((await donacionEspecie(client, id)).estado, "entregada", "estado");
@@ -134,9 +135,11 @@ await check("cancelar: dueño o RS con motivo, solo antes de entregar", async ()
 });
 await check("custodia: movimientos en orden, sin exponer el detalle privado", async () => {
   const m = await movimientos(client, id);
+  const md = await movimientos(client, id, { conDetalle: true });
+  eq(md.filter((x) => x.detalle).length, 1, "con detalle");
   eq(m.map((x) => x.estado).join(","), "registrada,validada,en_transito,en_transito,entregada,en_uso", "secuencia");
   const json = JSON.stringify(m);
-  if (json.includes("Bodega") || json.includes("detalle")) throw new Error("expone el detalle privado");
+  if (json.includes("Bodega") || m.some((x) => x.detalle !== null)) throw new Error("expone el detalle privado");
   const priv = (await db.query("SELECT detalle_privado FROM movimiento_custodia WHERE donacion_id=$1 AND detalle_privado IS NOT NULL", [id])).rows;
   eq(priv.length, 1, "el detalle queda guardado en la base");
   eq(m[3].evidenciaSha256, HASH, "hash en minúsculas");
@@ -156,6 +159,28 @@ await check("listado: filtra por estado y por donador, con título de campaña y
   eq(mias.length, todas.length, "todas son de D1");
   eq(mias[0].campanaTitulo, "Pública", "título de campaña"); eq(mias[0].donador, "Donante Uno", "nombre del donador");
   eq((await listarEspecie(client, { donadorUsuarioId: D3.u })).length, 0, "D3 vacío");
+});
+await check("recepción devuelta por RS: el grupo puede volver a confirmar; evidencia y filtro por grupo", async () => {
+  const x = await registrarDonacionEspecie(client, D1.u, base);
+  await avanzarDonacion(client, x, "validada", RS);
+  await avanzarDonacion(client, x, "en_transito", A, { zona: "Soledad" });
+  await falla(() => rechazarRecepcion(client, x, RS, "motivo largo"), /pendiente de revisar/, "sin confirmar");
+  await confirmarRecepcion(client, x, grupo.usuario_id, { sha256: HASH, key: "evidencias/especie/y.jpg", cumplePrivacidad: true });
+  const ev = await evidenciaRecepcion(client, x);
+  eq(ev.key, "evidencias/especie/y.jpg", "clave de evidencia"); eq(ev.sha256, HASH, "hash");
+  await falla(() => rechazarRecepcion(client, x, G, "no puedo hacerlo"), /Solo RS/, "el grupo no revisa");
+  await falla(() => rechazarRecepcion(client, x, RS, "no"), /motivo/, "motivo corto");
+  await rechazarRecepcion(client, x, RS, "Se ven rostros de menores");
+  eq((await donacionEspecie(client, x)).recepcionConfirmada, false, "confirmación limpia");
+  await falla(() => avanzarDonacion(client, x, "entregada", RS), /confirmar la recepci/, "no se puede entregar");
+  await confirmarRecepcion(client, x, grupo.usuario_id, { sha256: "b".repeat(64), key: "evidencias/especie/z.jpg", cumplePrivacidad: true });
+  await avanzarDonacion(client, x, "entregada", RS);
+  eq((await evidenciaRecepcion(client, x)).key, "evidencias/especie/z.jpg", "última evidencia");
+  const delGrupo = await listarEspecie(client, { grupoUsuarioId: grupo.usuario_id });
+  if (!delGrupo.some((d) => d.id === x)) throw new Error("falta en el listado del grupo");
+  eq((await listarEspecie(client, { grupoUsuarioId: otroGrupoU })).length, 0, "otro grupo vacío");
+  const notas = (await movimientos(client, x)).map((m) => m.nota ?? "").join("|");
+  if (!notas.includes("Recepción devuelta por RS")) throw new Error("no quedó el movimiento de devolución");
 });
 await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
   const t = await transparenciaCampana(client, C);
