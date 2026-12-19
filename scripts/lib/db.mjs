@@ -60,7 +60,7 @@ const CURSOS = [
 
 // Valores propuestos, pregunta abierta del SRS (presupuesto mínimo y tasa fija).
 const PARAMETROS = [
-  ["presupuesto_minimo", "500000"],
+  ["presupuesto_minimo", "200000"],
   ["moneda_referencia", "COP"],
   ["tasa_cop_usdc", "4000"],
 ];
