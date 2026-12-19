@@ -5,10 +5,10 @@
 | Proyecto | Renova, programa de fortalecimiento y financiamiento de grupos beneficiarios |
 | Cliente / fundación | Reciclando Sonrisas (RS), Atlántico, Colombia |
 | Reto | Reto Renova · Bloque Solidario (QuillaBlocks), testnet de Stellar |
-| Versión | 0.4 (borrador para hackathon) |
+| Versión | 0.5 (borrador para hackathon) |
 | Fecha | 2026-12-19 |
 | Fuente adicional | Presentación institucional de Reciclando Sonrisas |
-| Estado | Borrador v0.4: decisiones del issue #27 (BAKEKI), correcciones de revisión y destino de fondos no liberados (Fondo de RS). Los puntos marcados como **(propuesto)** siguen siendo propuestas del equipo, no requisitos de la fundación. |
+| Estado | Borrador v0.5: diseño de donaciones en especie con custodia y ancla on-chain (propuesto), sobre las decisiones del issue #27 (BAKEKI), las correcciones de revisión y el destino de fondos no liberados (Fondo de RS). Los puntos marcados como **(propuesto)** siguen siendo propuestas del equipo, no requisitos de la fundación. |
 
 ---
 
@@ -49,6 +49,9 @@ Todo el sistema opera sobre **Stellar testnet**. No se contempla mainnet.
 | Escrow | Cuenta/contrato que retiene los fondos hasta la liberación de cada hito. |
 | Escrow multi-release | Escrow con varios hitos liberables de forma independiente. Implementado con Trustless Work. |
 | Fondo de RS | Fondo de Reciclando Sonrisas al que pasan los fondos no liberados de una campaña cancelada o que vence sin alcanzar la meta. Se usa para financiar otras campañas (RF-49, RF-50). |
+| Donación en especie | Aporte de bienes o servicios (no de dinero) a una campaña, con descripción y valor estimado. No mueve fondos ni libera hitos (RF-27, sección 3.10; propuesto). |
+| Custodia | Seguimiento de dónde está físicamente un bien donado y de quién lo tiene, mediante movimientos registrados con estado, zona general, fecha y hora. Es declarativa y con evidencia; no hay rastreo automático (RF-53; propuesto). |
+| Ancla on-chain | Transacción de Stellar firmada por RS que escribe en la cadena solo una etiqueta (paso, fecha y hora UTC, código de municipio) y el hash SHA-256 del registro de la donación en especie. No transfiere valor y no contiene datos personales (RF-55; propuesto). |
 | Trustless Work | Infraestructura de escrows sobre Stellar usada por el proyecto (ver referencias). |
 | USDC testnet | Stablecoin de prueba usada para fondear los escrows. |
 | Wallet | Billetera Stellar del usuario (Varial, antes Freighter, o compatible con Stellar Wallets Kit). |
@@ -172,7 +175,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | RF-24 | Al aprobar, el sistema crea un escrow multi-release con Trustless Work: uno por campaña, un release por hito, RS como aprobador y resolutor de disputas, y el grupo como receptor. | Must | Se guarda el identificador del escrow y el hash de su creación. Cada hito del escrow coincide en monto con el hito en la base de datos. |
 | RF-25 | El sistema registra el historial de estados y observaciones de cada campaña. | Should | La vista de RS y del grupo muestra todas las transiciones con fecha, usuario y comentario, incluidas las devoluciones con observaciones, los reenvíos y los descartes con motivo (propuesto). |
 | RF-26 | RS publica una campaña aprobada para que sea visible a donadores (propuesto). | Must | Al publicar, RS fija el plazo de financiación (propuesto). La tasa COP/USD la ingresa manualmente el administrador (parámetro del sistema) y el sistema la congela para la campaña **al aprobarla**, cuando se crea el escrow (RF-24), porque los montos de los hitos se fijan en USDC en ese momento; la publicación conserva esa tasa y no la modifica. Solo las campañas "Publicadas" aparecen en el listado público. |
-| RF-27 | Donaciones en especie (opcional). Un grupo registra un aporte en especie (bienes o servicios) asociado a una campaña, con descripción y valor estimado. RS lo valida. | Could | El aporte queda en estado "Pendiente de validación" hasta que RS lo valide. No se registra en la cadena ni se usa para liberar fondos. |
+| RF-27 | Donaciones en especie (opcional). Un donador verificado registra un aporte en especie (bienes o servicios) asociado a una campaña, con descripción y valor estimado. RS lo valida. El diseño completo (custodia, anclas on-chain y vistas) está en la sección 3.10 (RF-51 a RF-58; propuesto). | Could | El aporte queda en estado "Registrada" hasta que RS lo valide. No se usa para liberar fondos ni se suma a los montos en USDC. Solo puede escribirse en la cadena el ancla definida en RF-55 (hash y etiqueta, sin datos personales). |
 
 ### 3.5 Donación y liberación por hitos
 
@@ -222,13 +225,35 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | RF-49 | Destino de fondos no liberados (propuesto). Si una campaña se cancela, o su plazo de financiación vence sin alcanzar la meta, los fondos no liberados a hitos no se devuelven a los donadores: pasan al Fondo de RS para financiar otras campañas. Si RS rechaza definitivamente una evidencia tras las correcciones, puede cancelar la campaña; el hito no se reemplaza y no se abre disputa por ese motivo. | Must | (a) Antes de firmar un aporte, la pantalla de donación muestra un aviso: si la campaña se cancela o no alcanza su meta, los fondos no liberados pasan al Fondo de RS para otras campañas. (b) La cancelación cambia el estado a "Cancelada" con motivo registrado. Los fondos ya liberados a hitos aprobados no cambian. (c) RS transfiere los fondos no liberados desde el escrow firmando en su wallet como resolutor de disputas (consistente con RNF-04); el sistema solo registra el estado y el hash. (d) La transferencia no puede hacerse sin registro: queda en el registro de auditoría (RF-42) con usuario, fecha y hash, y se muestra en la página pública de transparencia. (e) La vista del donador y la página pública muestran la cancelación y el destino de los fondos no liberados, con el hash de la transacción. |
 | RF-50 | RS registra la transferencia de fondos no liberados al Fondo de RS, con el hash de la transacción (propuesto). | Should | RS ingresa el monto y el hash de la transferencia; el sistema lo guarda, enlaza el hash al explorador de testnet (RF-40) y lo muestra en la transparencia de la campaña. Solo RS puede registrarla. Sin hash registrado, la transferencia figura como pendiente. |
 
+### 3.10 Donaciones en especie y custodia (propuesto)
+
+Diseño propuesto en v0.5 (issue #28). Las decisiones marcadas como "Pregunta 20" y "Pregunta 21" de la sección 9 deben confirmarse con la fundación. Todo lo de esta sección es **Could** y no afecta el recorrido principal de donación en USDC.
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-51 | Un donador verificado registra una donación en especie para una campaña publicada o en ejecución: descripción, categoría, cantidad, valor estimado propuesto, soporte opcional (cotización o factura), municipio de entrega y fecha prevista. | Could | La donación queda en estado "Registrada". El donador solo ve las suyas. El registro no mueve fondos ni modifica el presupuesto, la meta ni los hitos de la campaña. |
+| RF-52 | RS valida o rechaza la donación. Al validar, confirma o ajusta el valor estimado y puede asociarla a un entregable de la campaña. Al rechazar, registra el motivo. | Could | Estados: "Registrada" a "Validada" o "Rechazada" (final, con motivo). Al validar se crea el ancla de validación (RF-55). El valor validado nunca se suma a los USDC recibidos. |
+| RF-53 | La custodia se registra como movimientos: estado, zona general (municipio o barrio), detalle del lugar (privado), usuario, fecha y hora, y hash de evidencia opcional. | Could | Estados de la donación: Registrada, Rechazada, Validada (con el donador), En tránsito, Entregada (en poder del grupo), En uso y Cancelada. Solo se avanza en ese orden; no se pueden saltar pasos. Cada movimiento queda en el registro de auditoría (RF-42). |
+| RF-54 | El grupo receptor confirma la entrega con evidencia (foto o acta) y RS revisa su privacidad antes de aceptarla. | Could | La evidencia sigue RNF-02 y RNF-06 (sin rostros identificables de menores; hash SHA-256 al subirla). Sin confirmación del grupo la donación no pasa a "Entregada". Al aceptar se crea el ancla de entrega (RF-55). |
+| RF-55 | Ancla on-chain: RS firma en su wallet una transacción `manageData` con el nombre `renova:esp:<id corto>:<paso>:<AAAAMMDDThhmmZ>:<código DANE del municipio>` y como valor el hash SHA-256 del registro off-chain en ese paso. Hay un ancla al validar y otra al confirmar la entrega. | Could | La cadena no recibe nombres, contactos, direcciones ni descripciones, solo la etiqueta y el hash (consistente con RNF-01 ampliado; ver pregunta 21). La transacción no transfiere valor ni libera fondos. El hash de la transacción se guarda, se muestra y enlaza al explorador de testnet (RF-40, RNF-07). Cualquiera puede recalcular el hash del registro y compararlo con el de la cadena. |
+| RF-56 | Vistas de seguimiento: el donador ve el historial completo de sus donaciones con fotos aprobadas; el grupo y RS ven el detalle del lugar; el público ve una sección aparte "Donaciones en especie" con descripción general, valor estimado, estado, municipio y enlaces a las anclas. | Could | La vista pública no muestra nombres de donadores ni el detalle del lugar. Los valores en especie se muestran separados de lo recibido en USDC y rotulados como "valor estimado, no verificado en cadena". |
+| RF-57 | RS recibe una alerta en su bandeja de seguimiento cuando una donación lleva en "En tránsito" más de N días (parámetro configurable, 15 por defecto) o una validada sin movimiento por más de M días. | Could | La alerta aparece en la bandeja de pendientes de RS y enlaza a la donación. Los umbrales se configuran sin cambiar código (RNF-14). |
+| RF-58 | RS emite una constancia de donación en especie descargable en PDF, con descripción, valor estimado, fechas y enlace al ancla. | Could | La constancia indica que no es un recibo tributario. Solo se emite para donaciones en estado "Entregada" o "En uso". |
+
+**Reglas generales de la sección 3.10**
+
+- La custodia es **declarativa y con evidencia**: demuestra que un bien estuvo en un lugar según el registro y la evidencia revisada, no que siga allí. No hay rastreo físico automático.
+- Una donación "Rechazada" o "Cancelada" queda registrada; las anclas ya escritas en la cadena no se pueden borrar y el registro off-chain lo indica.
+- Solo RS firma las anclas, consistente con RNF-04 (la plataforma nunca guarda claves privadas).
+- El lugar exacto (dirección, sede, bodega) vive solo en la base de datos y lo ven el grupo, RS y el donador.
+
 ---
 
 ## 4. Requisitos no funcionales
 
 | ID | Categoría | Requisito | Prioridad |
 |---|---|---|---|
-| RNF-01 | Privacidad | Ningún dato personal (nombres, documentos, teléfonos, correos, direcciones) se escribe en Stellar. On-chain solo puede haber: direcciones de wallet, montos, hashes SHA-256 de evidencias, el Sello Renova y los identificadores de escrow y transacción. | Must |
+| RNF-01 | Privacidad | Ningún dato personal (nombres, documentos, teléfonos, correos, direcciones) se escribe en Stellar. On-chain solo puede haber: direcciones de wallet, montos, hashes SHA-256 de evidencias, el Sello Renova y los identificadores de escrow y transacción y, en las anclas de donaciones en especie (RF-55, propuesto), una etiqueta con paso, fecha y hora UTC y código de municipio. Nunca texto libre del grupo ni del donador. | Must |
 | RNF-02 | Privacidad de menores | Las fotos de evidencia no pueden mostrar rostros identificables de menores. Si la foto incluye menores, debe estar protegida (por ejemplo, con desenfoque) antes de publicarse. El protocolo de protección se aplica en revisión de RS. | Must |
 | RNF-03 | Red | Todas las operaciones se ejecutan en Stellar testnet con USDC testnet. La configuración de red es un parámetro, y no hay soporte de mainnet en esta versión. | Must |
 | RNF-04 | Seguridad de claves | La plataforma nunca guarda claves privadas ni frases semilla. Las firmas se hacen en la wallet del usuario. Las credenciales de servicios se guardan como variables de entorno. | Must |
@@ -266,7 +291,9 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 | Evidencia | Off-chain (archivo en Storage, descripción, confirmación de privacidad, estado). On-chain: hash SHA-256 (referencia). | id, hito, archivo, hash, estado, revisor | El archivo puede contener menores; por eso no se publica sin protección (RNF-02). |
 | Liberación de hito | On-chain (hash y monto). Off-chain (registro y usuario que aprobó). | hito, evidencia, monto, hash | Dispara la actualización de la campaña. |
 | Certificado de donación | Off-chain (PDF). Referencia al hash de transacción. | aporte, hash, fecha, emisor | Emitido por RS (RF-36). |
-| Donación en especie | Off-chain | campaña, descripción, valor estimado, estado | Opcional (RF-27). No es on-chain. |
+| Donación en especie | Off-chain | id, campaña, entregable (opcional), donador, descripción, categoría, cantidad, valor estimado y valor validado, municipio, estado, fecha | Opcional (RF-27, RF-51, RF-52). El valor nunca se suma a los USDC. |
+| Movimiento de custodia | Off-chain | id, donación, estado, zona general, detalle del lugar (privado), usuario, fecha y hora, hash de evidencia | Propuesto (RF-53, RF-54). El detalle del lugar solo lo ven grupo, RS y donador. |
+| Ancla de donación en especie | On-chain (transacción `manageData`: etiqueta y hash). Off-chain (registro y hash de transacción). | donación, paso (validación o entrega), etiqueta, hash del registro, hash de transacción | Propuesto (RF-55). Sin datos personales; no transfiere valor. |
 | Registro de auditoría | Off-chain | acción, usuario, fecha, entidad | Propuesto (RF-42). |
 | Portafolio del grupo | Off-chain | id, grupo, descripción, línea temática, logo, fotos, historia de impacto | Propuesto (RF-43). Sin PII en fotos (RNF-02). |
 | Línea temática y ODS de campaña | Off-chain | campaña, línea temática, ODS | Propuesto (RF-45). Campos opcionales. |
@@ -331,6 +358,16 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 4. RS registra el hash de la transferencia. El sistema lo guarda en el registro de auditoría.
 5. La vista del donador y la página pública de transparencia muestran que los fondos no liberados pasaron al Fondo de RS, con el hash.
 
+**UC-07 Donación en especie con custodia (cubre RF-27, RF-51 a RF-58; propuesto)**
+
+1. Un donador verificado registra la donación en especie: descripción, cantidad, valor estimado, municipio y fecha prevista.
+2. RS la revisa. Puede rechazarla con motivo, o validarla confirmando o ajustando el valor. Al validar, firma el ancla de validación y el sistema muestra su hash.
+3. El donador (o quien transporta) registra "En tránsito" con la fecha y la zona general.
+4. El grupo receptor confirma la recepción y sube evidencia (foto o acta).
+5. RS revisa la privacidad de la evidencia, la acepta y firma el ancla de entrega. La donación pasa a "Entregada".
+6. El grupo puede marcarla "En uso" cuando la aplica a la campaña. RS puede emitir la constancia (RF-58).
+7. Si algo queda detenido, RS recibe la alerta de la bandeja (RF-57) y puede cancelar la donación con motivo.
+
 ### 6.2 Estados de campaña y transiciones
 
 Los estados del flujo de revisión son **Borrador, Subida, En revisión, Rechazada, Corregida (pendiente de aprobación), Aprobada y Descartada (propuesto)**. "Rechazada" representa la devolución con observaciones para que el grupo realice ajustes; no es un cierre definitivo. "Descartada" es el cierre definitivo de una campaña que RS no aprueba (propuesto).
@@ -385,7 +422,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | Campaña | RF-24 Crear escrow | — | G | V | — | — |
 | Campaña | RF-25 Historial de estados | V | V | V | — | — |
 | Campaña | RF-26 Publicar campaña | — | G | — | — | — |
-| Campaña | RF-27 Donación en especie (opcional) | — | G | C | — | — |
+| Campaña | RF-27 Donación en especie (opcional) | — | G | C | C | — |
 | Donación | RF-28 Aportar a campaña | — | D | — | D | — |
 | Donación | RF-29 Registrar aporte | — | V | V | V | — |
 | Donación | RF-30 Atribución por donante | — | V | — | V | — |
@@ -409,6 +446,14 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | Autonomía | RF-48 Diagnóstico inicial del grupo | V | G | V | — | — |
 | Cancelación | RF-49 Destino de fondos no liberados | V | G | V | V | V |
 | Cancelación | RF-50 Registrar transferencia al Fondo de RS | V | G | — | — | V |
+| En especie | RF-51 Registrar donación en especie | — | V | V | C | — |
+| En especie | RF-52 Validar o rechazar | — | G | V | V | — |
+| En especie | RF-53 Custodia y movimientos | V | G | C | C | — |
+| En especie | RF-54 Confirmar entrega con evidencia | — | G | S | — | — |
+| En especie | RF-55 Ancla on-chain | V | G | V | V | V |
+| En especie | RF-56 Vistas de seguimiento | V | V | V | V | V |
+| En especie | RF-57 Alertas de tránsito demorado | — | V | — | — | — |
+| En especie | RF-58 Constancia de donación en especie | — | G | — | V | — |
 
 ---
 
@@ -423,6 +468,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 - Aplicación móvil nativa. Solo web responsiva.
 - Mensajería entre usuarios y notificaciones por correo o WhatsApp.
 - Gestión contable o tributaria de las organizaciones (RF-47 solo muestra montos de la plataforma).
+- Rastreo físico automático de bienes (GPS, QR o IoT) y recibos con validez tributaria para donaciones en especie.
 
 **Mejoras opcionales (Could, sin compromiso):**
 - Revisión de evidencia asistida por IA.
@@ -440,7 +486,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 6. **Anonimato del donador:** ¿el donador puede aparecer como "anónimo" en las vistas públicas? ¿Y en el certificado?
 7. **Privacidad de evidencia:** ¿el desenfoque de rostros de menores es responsabilidad del grupo o de RS? ¿Se exige una herramienta de desenfoque en la plataforma?
 8. **Wallet de RS y de Admin:** ¿qué cuenta Stellar de testnet emite RENOVA y aprueba escrows? ¿Quién la custodia?
-9. **Donaciones en especie:** ¿se incluyen en la demo (opcional) y cómo se valoran?
+9. **Donaciones en especie:** ¿se incluyen en la demo (opcional) y cómo se valoran? **Propuesta en v0.5:** sí como diseño opcional (sección 3.10); el donador propone el valor, RS lo valida con soporte y nunca se suma a los USDC.
 10. **Cursos:** ¿la lista final de cursos es exactamente marketing digital, formulación de proyectos y contabilidad, o habrá más?
 11. **Verificación de donadores:** ¿la verificación la hace RS dentro de la plataforma o fuera de ella, y la plataforma solo guarda el resultado?
 >12. ¿RS espera los tres módulos de la plataforma (portafolio, banco de proyectos, tablero financiero) en esta entrega o solo el recorrido de donación?
@@ -451,6 +497,8 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 17. La presentación llama "Plataforma Digital RENOVA" a la plataforma y este SRS usa "Renova" para el programa: ¿se unifica el nombre?
 18. **Cancelación en ejecución:** si una campaña en ejecución se cancela, ¿qué política de reembolso aplica a los fondos no liberados? **Resuelta en v0.4:** los fondos no liberados no se devuelven a los donadores. Pasan al Fondo de RS para financiar otras campañas, y los donadores son informados antes de aportar y al cancelarse la campaña (RF-49). Esto aplica también al vencer el plazo sin alcanzar la meta. Los fondos ya liberados a hitos aprobados no se afectan.
 19. **Wallet del Fondo de RS (nueva en v0.4):** ¿el Fondo de RS vive en la wallet de RS o en una wallet dedicada? Por defecto: una wallet dedicada que RS crea y anuncia públicamente.
+20. **Quién inicia la donación en especie (nueva en v0.5):** el SRS anterior decía que el grupo registra el aporte. La propuesta de la sección 3.10 es que lo inicie un donador verificado y que el grupo confirme la recepción. ¿Se acepta, o el grupo también puede registrar lo que recibió de un tercero fuera de la plataforma?
+21. **Ancla on-chain de la donación en especie (nueva en v0.5):** RF-27 decía que no se registra en la cadena. La propuesta es anclar solo un hash y una etiqueta (paso, fecha y hora UTC, código de municipio), lo que amplía RNF-01. ¿Se acepta incluirla en esta entrega, o la versión del MVP se queda solo en la base de datos?
 
 > **Nota (v0.4):** el tratamiento legal y tributario de retener donaciones no reembolsadas en el Fondo de RS debe confirmarse con la fundación. Este SRS no constituye asesoría legal.
 
@@ -465,5 +513,6 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | 0.3 | Decisiones del issue #27 (PR #35 de BAKEKI) y correcciones de revisión: estado Descartada, plazo fijado por RS, reembolso ejecutado por RS, ajuste de redondeo, coherencia de UC-02 y matriz. |
 | 0.3.1 | RF-26 y definiciones alineadas con el código: la tasa COP/USD (ingresada por el administrador) se congela al aprobar la campaña, al crear el escrow, no al publicar; el plazo de financiación sigue fijándolo RS al publicar. |
 | 0.4 | Evidencia rechazada definitivamente: RS puede cancelar la campaña, sin reemplazo de hitos ni disputa (pregunta 2 resuelta). Fondos no liberados: no se devuelven a donadores; pasan al Fondo de RS, con aviso previo y notificación (pregunta 18 resuelta; nueva pregunta 19). Nuevos RF-49 y RF-50, término Fondo de RS, UC-06, matriz y estado Cancelada actualizados. |
+| 0.5 | Donaciones en especie con custodia: nueva sección 3.10 (RF-51 a RF-58), UC-07, definiciones, modelo de datos, matriz y fuera de alcance; RF-27 y RNF-01 actualizados; pregunta 9 con propuesta y nuevas preguntas 20 y 21 (a confirmar). Todo marcado como propuesto. |
 
 *Fin del documento.*
