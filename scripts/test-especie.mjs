@@ -147,8 +147,9 @@ await check("el donador ve solo las suyas", async () => {
   eq((await donacionesDelDonador(client, D3.u)).length, 0, "D3 sin donaciones");
 });
 await check("listado: filtra por estado y por donador, con título de campaña y nombre", async () => {
+  await registrarDonacionEspecie(client, D1.u, { ...base, descripcion: "Una donación pendiente de revisión" });
   const todas = await listarEspecie(client);
-  if (todas.length !== 4) throw new Error(`pocas: ${todas.length}`);
+  if (todas.length !== 5) throw new Error(`pocas: ${todas.length}`);
   const reg = await listarEspecie(client, { estados: ["registrada"] });
   if (!reg.length || reg.some((x) => x.estado !== "registrada")) throw new Error("filtro por estado");
   const mias = await listarEspecie(client, { donadorUsuarioId: D1.u });
