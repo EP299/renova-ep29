@@ -1,0 +1,92 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { transparenciaCampana } from "@/lib/dominio/transparencia";
+import { urlContrato, urlTx } from "@/lib/explorer";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ESTADO_HITO: Record<string, string> = {
+  pendiente: "Pendiente",
+  evidencia_enviada: "Evidencia en revisión",
+  aprobado: "Aprobado",
+  liberado: "Fondos liberados",
+};
+const num = (n: number, m: string) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} ${m}`;
+const fecha = (d: Date) => new Date(d).toLocaleDateString("es-CO");
+const Enlace = ({ href, children }: { href: string; children: React.ReactNode }) => (
+  <a className="break-all font-mono text-xs text-emerald-700 underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+);
+
+async function Contenido({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const t = await transparenciaCampana(db(), id);
+  if (!t) notFound();
+
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
+      <Link href={`/campanas/${t.id}`} className="text-sm text-emerald-700 underline">← {t.titulo}</Link>
+      <h1 className="mt-2 text-3xl font-bold">Transparencia</h1>
+      <p className="mt-1 text-slate-600">{t.titulo} · {t.organizacion}</p>
+      <p className="mt-2 text-sm text-slate-500">
+        Cualquier persona puede auditar esta campaña. Los datos se leen de la base de la plataforma y cada movimiento enlaza a su transacción en Stellar testnet.
+      </p>
+
+      <dl className="mt-6 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Recibido</dt><dd className="text-xl font-semibold text-emerald-700">{num(t.recibido, "USDC")}</dd></div>
+        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Liberado a hitos</dt><dd className="text-xl font-semibold">{t.liberado == null ? "—" : num(t.liberado, "USDC")}</dd></div>
+        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Pendiente por liberar</dt><dd className="text-xl font-semibold">{t.pendiente == null ? "—" : num(t.pendiente, "USDC")}</dd></div>
+      </dl>
+      {t.liberado == null && <p className="mt-2 text-xs text-slate-500">Esta campaña no tiene tasa COP/USDC congelada; lo liberado y lo pendiente no se pueden calcular en USDC.</p>}
+
+      {t.escrowId && (
+        <p className="mt-4 text-sm text-slate-600">
+          Escrow (Trustless Work): <Enlace href={urlContrato(t.escrowId)}>{t.escrowId}</Enlace>
+          {t.escrowTxHash && <> · creación: <Enlace href={urlTx(t.escrowTxHash)}>{t.escrowTxHash.slice(0, 12)}…</Enlace></>}
+        </p>
+      )}
+
+      <h2 className="mt-8 text-lg font-semibold">Hitos</h2>
+      <ol className="mt-3 space-y-3">
+        {t.hitos.map((h) => (
+          <li key={h.orden} className="rounded-lg border border-slate-200 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-medium">{h.orden}. {h.descripcion} <span className="font-normal text-slate-500">({num(h.monto, t.moneda)})</span></p>
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{ESTADO_HITO[h.estado] ?? h.estado}</span>
+            </div>
+            {h.evidencias.map((e, i) => (
+              <p key={i} className="mt-2 text-sm text-slate-600">
+                Evidencia aprobada ({fecha(e.fecha)}){e.descripcion ? `: ${e.descripcion}` : ""}
+                {e.sha256 && <span className="block break-all font-mono text-xs text-slate-400">SHA-256: {e.sha256}</span>}
+              </p>
+            ))}
+            {h.releaseTxHash && (
+              <p className="mt-2 text-sm text-slate-600">
+                Liberación{h.liberadoEn ? ` (${fecha(h.liberadoEn)})` : ""}: <Enlace href={urlTx(h.releaseTxHash)}>{h.releaseTxHash}</Enlace>
+              </p>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      <h2 className="mt-8 text-lg font-semibold">Aportes recibidos</h2>
+      {t.aportes.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-600">Aún no hay aportes confirmados.</p>
+      ) : (
+        <ul className="mt-3 space-y-1 text-sm text-slate-600">
+          {t.aportes.map((a) => (
+            <li key={a.txHash}>{fecha(a.fecha)} · {num(a.monto, "USDC")} · <Enlace href={urlTx(a.txHash)}>{a.txHash.slice(0, 12)}…</Enlace></li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-6 text-xs text-slate-500">Por privacidad no se publican nombres de donadores ni archivos de evidencia.</p>
+    </main>
+  );
+}
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+}

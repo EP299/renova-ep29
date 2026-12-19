@@ -23,7 +23,8 @@
     "test:donaciones": "node scripts/test-donaciones.mjs",
     "test:liberacion": "node scripts/test-liberacion.mjs",
     "test:evidencias": "node scripts/test-evidencias.mjs",
-    "test:admin": "node scripts/test-admin.mjs"
+    "test:admin": "node scripts/test-admin.mjs",
+    "test:transparencia": "node scripts/test-transparencia.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
