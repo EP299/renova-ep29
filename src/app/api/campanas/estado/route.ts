@@ -6,13 +6,13 @@ import { cambiarEstado, ErrorDominio, publicarCampana, type Estado } from "@/lib
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// RS: aprobar, rechazar con observaciones, descartar con motivo, o publicar una campaña aprobada.
+// RS: rechazar con observaciones, descartar con motivo, o publicar una campaña aprobada. La aprobación va por /api/escrow/crear (crea el escrow).
 export async function POST(req: Request) {
   await connection();
   const u = await requireRole("rs");
   let b: { id?: string; estado?: string; comentario?: string; plazo?: string };
   try { b = await req.json(); } catch { return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 }); }
-  if (typeof b.id !== "string" || !UUID.test(b.id) || !["aprobada", "rechazada", "descartada", "publicada"].includes(b.estado ?? ""))
+  if (typeof b.id !== "string" || !UUID.test(b.id) || !["rechazada", "descartada", "publicada"].includes(b.estado ?? ""))
     return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 });
   try {
     if (b.estado === "publicada") {

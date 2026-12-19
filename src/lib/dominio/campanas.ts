@@ -40,12 +40,6 @@ export function grupoPuedeCrearCampanas(estadoHabilitacion: string): boolean {
   return estadoHabilitacion === "habilitado";
 }
 
-/** Gancho: se llamará al aprobar (creación del escrow). Pendiente del orquestador. */
-export async function alAprobar(campanaId: string): Promise<void> {
-  // TODO(orquestador): crear escrow en Trustless Work para la campaña aprobada.
-  void campanaId;
-}
-
 export function normalizar(i: CampanaInput): CampanaInput {
   return {
     titulo: String(i.titulo ?? "").trim(),
@@ -190,7 +184,6 @@ export async function cambiarEstado(
     if (!u.rows[0]) throw new ErrorDominio("La campaña cambió de estado; recarga e intenta de nuevo.");
     await db.query("INSERT INTO historial_estado (campana_id, estado_anterior, estado_nuevo, comentario, usuario_id) VALUES ($1,$2,$3,$4,$5)", [campanaId, actual, nuevo, com || null, usuarioId]);
   });
-  if (nuevo === "aprobada") await alAprobar(campanaId);
 }
 
 /** Atajo del grupo: valida y envía (borrador→subida→en_revision, o rechazada→corregida). */
@@ -218,11 +211,15 @@ export async function publicarCampana(db: Ejecutor, campanaId: string, rsUsuario
   if (plazoFinanciacion.getTime() <= ahora) throw new ErrorDominio("El plazo de financiación debe ser una fecha futura.");
   if (plazoFinanciacion.getTime() > ahora + PLAZO_MAX_DIAS * 86400000)
     throw new ErrorDominio(`El plazo de financiación no puede superar ${PLAZO_MAX_DIAS} días.`);
-  const c = await db.query("SELECT estado FROM campana WHERE id = $1", [campanaId]);
+  const c = await db.query("SELECT estado, tasa_cop_usdc FROM campana WHERE id = $1", [campanaId]);
   if (!c.rows[0]) throw new ErrorDominio("Campaña no encontrada.");
   if (c.rows[0].estado !== "aprobada") throw new ErrorDominio(`Solo se puede publicar una campaña aprobada (estado actual: "${c.rows[0].estado}").`);
-  const t = await db.query("SELECT valor FROM parametro WHERE clave = 'tasa_cop_usdc'");
-  const tasa = Number(t.rows[0]?.valor);
+  // La tasa fijada al crear el escrow se conserva; si no hay, se usa la vigente.
+  let tasa = Number(c.rows[0].tasa_cop_usdc);
+  if (!Number.isFinite(tasa) || tasa <= 0) {
+    const t = await db.query("SELECT valor FROM parametro WHERE clave = 'tasa_cop_usdc'");
+    tasa = Number(t.rows[0]?.valor);
+  }
   if (!Number.isFinite(tasa) || tasa <= 0) throw new ErrorDominio("No hay una tasa COP/USD vigente configurada.");
   await conTx(db, async () => {
     const u = await db.query(
@@ -234,10 +231,15 @@ export async function publicarCampana(db: Ejecutor, campanaId: string, rsUsuario
   });
 }
 
-/** Aportes confirmados en COP equivalentes. TODO(donaciones): sumar aporte confirmado cuando exista el flujo de donar. */
+/** Aportes confirmados en COP equivalentes (USDC confirmado x tasa congelada de la campaña). */
 export async function montoFondeado(db: Ejecutor, campanaId: string): Promise<number> {
-  void db; void campanaId;
-  return 0;
+  const r = await db.query(
+    `SELECT COALESCE(SUM(a.monto_usdc), 0) * COALESCE(MAX(c.tasa_cop_usdc), 0) AS cop
+       FROM campana c LEFT JOIN aporte a ON a.campana_id = c.id AND a.estado = 'confirmado'
+      WHERE c.id = $1`,
+    [campanaId],
+  );
+  return Number(r.rows[0]?.cop ?? 0);
 }
 
 /** Listado público: solo publicada y en_ejecucion; nunca datos de contacto. */

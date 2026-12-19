@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import AprobarCampana from "@/components/escrow/AprobarCampana";
 
 export default function AccionesRevision({ id, estado }: { id: string; estado: string }) {
   const router = useRouter();
@@ -9,7 +10,7 @@ export default function AccionesRevision({ id, estado }: { id: string; estado: s
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  async function accion(nuevo: "aprobada" | "rechazada" | "descartada" | "publicada") {
+  async function accion(nuevo: "rechazada" | "descartada" | "publicada") {
     setError(null);
     setOcupado(true);
     try {
@@ -44,7 +45,7 @@ export default function AccionesRevision({ id, estado }: { id: string; estado: s
       <textarea className="w-full rounded-lg border border-slate-300 px-3 py-2" rows={3} maxLength={2000} value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Observaciones (obligatorias para rechazar) o motivo (obligatorio para descartar)" />
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       <div className="flex flex-wrap gap-3">
-        <button disabled={ocupado} onClick={() => accion("aprobada")} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">Aprobar</button>
+        <AprobarCampana campanaId={id} deshabilitado={ocupado} />
         <button disabled={ocupado} onClick={() => accion("rechazada")} className="rounded-lg border border-orange-400 px-5 py-2.5 font-medium text-orange-800 hover:bg-orange-50 disabled:opacity-50">Rechazar con observaciones</button>
         <button disabled={ocupado} onClick={() => accion("descartada")} className="rounded-lg border border-red-400 px-5 py-2.5 font-medium text-red-800 hover:bg-red-50 disabled:opacity-50">Descartar con motivo</button>
       </div>
