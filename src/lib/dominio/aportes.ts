@@ -101,10 +101,11 @@ export async function detalleDelDonador(ex: Ejecutor, usuarioId: string, campana
 
   const [rh, rr, re] = await Promise.all([
     ex.query("SELECT id, orden, descripcion, monto, estado FROM hito WHERE campana_id = $1 ORDER BY orden", [campanaId]),
-    // Atribución ya registrada (USDC) para los aportes de este donador en esta campaña.
+    // Atribución congelada al liberar (USDC): por hito, la parte de este donador y cuántas filas hay en total.
     ex.query(
-      "SELECT hito_id, SUM(monto_atribuido) AS m FROM atribucion WHERE aporte_id = ANY($1::uuid[]) GROUP BY hito_id",
-      [aportes.map((a) => a.id)],
+      `SELECT hito_id, COALESCE(SUM(monto_atribuido) FILTER (WHERE aporte_id = ANY($1::uuid[])), 0) AS m, count(*) AS n
+         FROM atribucion WHERE hito_id IN (SELECT id FROM hito WHERE campana_id = $2) GROUP BY hito_id`,
+      [aportes.map((a) => a.id), campanaId],
     ),
     ex.query(
       `SELECT e.hito_id, e.descripcion, e.fecha FROM evidencia e JOIN hito h ON h.id = e.hito_id
@@ -125,12 +126,13 @@ export async function detalleDelDonador(ex: Ejecutor, usuarioId: string, campana
     hitos: hitos.map((h) => {
       const monto = Number(h.monto);
       const hitoUsdc = aUsdc(monto, tasa);
-      // Solo hitos liberados reparten fondos. Sin mezclar fuentes: si hay filas en atribucion se usan solo
-      // ellas; si no, se calcula la proporcional (que requiere tasa).
+      // Solo hitos liberados reparten fondos. Por hito: si tiene filas en atribucion (congeladas al liberar)
+      // se usan solo ellas; si no (liberado antes de congelar), respaldo proporcional al total actual (requiere tasa).
       let atribuido = 0;
       if (h.estado === "liberado") {
-        if (registradas.length) atribuido = Number(registradas.find((r) => r.hito_id === h.id)?.m ?? 0);
-        else if (hitoUsdc != null) atribuido = atribuirHito(hitoUsdc, mio, total);
+        const fila = registradas.find((r) => r.hito_id === h.id);
+        if (fila) atribuido = Number(fila.m);
+        else if (hitoUsdc != null) atribuido = Math.round(atribuirHito(hitoUsdc, mio, total) * 1e6) / 1e6;
       }
       return {
         orden: h.orden as number,

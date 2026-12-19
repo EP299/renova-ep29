@@ -36,6 +36,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <p className="mt-3 text-sm text-slate-600">
             Aportaste <span className="font-medium text-emerald-700">{monto(aportado, "USDC")}</span> · meta {monto(d.meta, d.moneda)}
           </p>
+          {d.moneda === "COP" && <p className="mt-1 text-xs text-slate-500">Tasa COP/USDC pendiente: los montos de la meta se muestran en COP.</p>}
         </div>
       </div>
 
@@ -51,7 +52,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
               {h.atribuido > 0 && <p className="mt-1 text-sm text-emerald-700">De tu aporte: {monto(h.atribuido, "USDC")}</p>}
               {h.evidencias.map((e, i) => (
                 <p key={i} className="mt-2 text-sm text-slate-600">
-                  Evidencia ({new Date(e.fecha).toLocaleDateString("es-CO")}){e.descripcion ? `: ${e.descripcion}` : ""}
+                  Evidencia ({new Date(e.fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}){e.descripcion ? `: ${e.descripcion}` : ""}
                 </p>
               ))}
             </li>
@@ -64,7 +65,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <ul className="mt-3 space-y-1 text-sm text-slate-600">
           {d.aportes.map((a) => (
             <li key={a.tx_hash}>
-              {new Date(a.fecha).toLocaleDateString("es-CO")} · {monto(a.monto, "USDC")}{a.anonimo ? " · anónimo" : ""} ·{" "}
+              {new Date(a.fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} · {monto(a.monto, "USDC")}{a.anonimo ? " · anónimo" : ""} ·{" "}
               <a className="text-emerald-700 hover:underline" href={`https://stellar.expert/explorer/testnet/tx/${a.tx_hash}`} target="_blank" rel="noreferrer">
                 {a.tx_hash.slice(0, 8)}…
               </a>

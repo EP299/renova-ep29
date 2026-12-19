@@ -91,6 +91,53 @@ await check("campaña completa solo tras el último hito", async () => {
   if (hist.estado_anterior !== "en_ejecucion" || hist.estado_nuevo !== "completada") throw new Error("historial");
 });
 
+// --- Atribución congelada al liberar (RF-30) ---
+const ud1 = await ins("INSERT INTO usuario (wallet, rol, nombre) VALUES ('GLD1','donador','D1') RETURNING id", []);
+const dn1 = await ins("INSERT INTO donador (usuario_id, nombre_o_razon_social, estado_verificacion) VALUES ($1,'D1','verificado') RETURNING id", [ud1.id]);
+const dn2 = await ins("INSERT INTO donador (usuario_id, nombre_o_razon_social, estado_verificacion) VALUES ((SELECT id FROM usuario WHERE wallet='GL2'),'D2','verificado') RETURNING id", []);
+// Tasa 3, hitos de 500 COP y presupuesto 1500: 166.6666667 + 166.6666667 + 166.6666666 (el último absorbe la diferencia) = 500 USDC.
+const cAt = await ins("INSERT INTO campana (grupo_id, titulo, meta, presupuesto, estado, escrow_id, tasa_cop_usdc) VALUES ($1,'CA',1,1500,'en_ejecucion','CESC3',3) RETURNING id", [g.id]);
+const ha = [];
+for (const o of [1, 2, 3]) ha.push((await hito(cAt.id, o)).id);
+const ap = async (d, m, h) => pg.query("INSERT INTO aporte (campana_id, donador_id, monto_usdc, tx_hash, estado) VALUES ($1,$2,$3,$4,'confirmado')", [cAt.id, d, m, h]);
+await ap(dn1.id, "500.1234567", "AT1"); await ap(dn2.id, "299.8765433", "AT2"); await ap(dn1.id, "200", "AT3");
+const filas = async (h) => (await pg.query("SELECT a.tx_hash, x.monto_atribuido::text m FROM atribucion x JOIN aporte a ON a.id = x.aporte_id WHERE x.hito_id=$1 ORDER BY a.tx_hash", [h])).rows;
+const suma = async (h) => (await row("SELECT COALESCE(SUM(monto_atribuido),0)::text s FROM atribucion WHERE hito_id=$1", [h])).s;
+const aprobar = (h) => pg.query("UPDATE hito SET estado='aprobado' WHERE id=$1", [h]);
+
+await check("atribución: filas por aporte que suman EXACTAMENTE el monto del hito", async () => {
+  await aprobar(ha[0]);
+  await registrarLiberacion(client, ha[0], "TXA_1", rs.id);
+  const f = await filas(ha[0]);
+  if (f.length !== 3) throw new Error(`filas ${f.length}`);
+  if (Number(await suma(ha[0])) !== 166.6666667) throw new Error(`suma ${await suma(ha[0])}`);
+  // el resto de redondeo va al aporte más grande (AT1)
+  const m = Object.fromEntries(f.map((x) => [x.tx_hash, x.m]));
+  if (Number(m.AT1) <= 83 || Number(m.AT1) >= 84) throw new Error(JSON.stringify(m));
+});
+await check("atribución: es idempotente (reintento no duplica ni cambia)", async () => {
+  const antes = JSON.stringify(await filas(ha[0]));
+  await registrarLiberacion(client, ha[0], "TXA_1", rs.id);
+  if (JSON.stringify(await filas(ha[0])) !== antes) throw new Error("cambió");
+});
+await check("atribución: un aporte posterior no cambia lo ya congelado", async () => {
+  const antes = JSON.stringify(await filas(ha[0]));
+  await ap(dn2.id, "5000", "AT4");
+  await aprobar(ha[1]);
+  await registrarLiberacion(client, ha[1], "TXA_2", rs.id);
+  if (JSON.stringify(await filas(ha[0])) !== antes) throw new Error("el hito 1 cambió");
+  if (Number(await suma(ha[1])) !== 166.6666667) throw new Error(`suma h2 ${await suma(ha[1])}`);
+  if ((await filas(ha[1])).length !== 4) throw new Error("h2 debe repartir entre los 4 aportes confirmados al liberar");
+});
+await check("atribución: el último hito suma lo restante del presupuesto (166.6666666)", async () => {
+  await aprobar(ha[2]);
+  await registrarLiberacion(client, ha[2], "TXA_3", rs.id);
+  if (Number(await suma(ha[2])) !== 166.6666666) throw new Error(`suma h3 ${await suma(ha[2])}`);
+});
+await check("atribución: campaña sin tasa no escribe filas", async () => {
+  if ((await row("SELECT count(*)::int n FROM atribucion WHERE hito_id=$1", [h2.id])).n !== 0) throw new Error("h2 de campaña sin tasa tiene filas");
+});
+
 let fallos = 0;
 for (const [ok, n] of res) { console.log(`${ok ? "OK  " : "FAIL"} ${n}`); if (!ok) fallos++; }
 console.log(`\n${res.length - fallos}/${res.length} pruebas OK`);

@@ -161,7 +161,7 @@ await check("solo evidencias aprobadas y con privacidad; sin archivo_key", async
 await check("atribuirHito con tope en el aporte del donador", async () => {
   eq(atribuirHito(150, 100, 100), 100, "tope");
 });
-await check("sin mezclar fuentes: con filas solo cuenta el hito registrado", async () => {
+await check("respaldo por hito: con filas se usan; un liberado sin filas usa la proporción", async () => {
   const D = await donador("Donante F");
   const C5 = await campana("Mezcla", 4000);
   await db.query("UPDATE hito SET estado='liberado' WHERE id=$1", [C5.hitos[1]]);
@@ -169,7 +169,7 @@ await check("sin mezclar fuentes: con filas solo cuenta el hito registrado", asy
   await db.query("INSERT INTO atribucion (aporte_id, hito_id, monto_atribuido) VALUES ($1, $2, 70)", [ap, C5.hitos[0]]);
   const d = await detalleDelDonador(client, D.u, C5.id);
   cerca(d.hitos[0].atribuido, 70, "hito1 usa la fila");
-  eq(d.hitos[1].atribuido, 0, "hito2 sin fila = 0");
+  cerca(d.hitos[1].atribuido, 62.5, "hito2 sin fila = proporcional (250000/4000 x 100/100)");
 });
 await check("dos aportes confirmados en una campaña se suman", async () => {
   const D = await donador("Donante G");

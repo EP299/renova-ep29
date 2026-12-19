@@ -117,6 +117,47 @@ export async function registrarPaso(
   });
 }
 
+const UNIDAD = 1e7; // stroops
+
+/**
+ * Congela la atribución del hito (RF-30) al liberarlo: una fila por aporte confirmado con su parte
+ * proporcional del monto del hito en USDC. El monto del hito sigue la misma regla que escrow.ts
+ * (armarHitosEscrow): cada hito = round(COP / tasa * 1e7) stroops y el ÚLTIMO absorbe la diferencia con el presupuesto.
+ * Reparto en SQL (numeric), redondeo a 6 decimales y el resto sobre el aporte más grande, de modo que
+ * las filas suman EXACTAMENTE el monto del hito. Idempotente (no hace nada si el hito ya tiene filas).
+ * Sin tasa congelada no hay monto en USDC: no se escribe nada (la vista usa su cálculo de respaldo).
+ */
+async function congelarAtribucion(db: Ejecutor, hitoId: string, campanaId: string, presupuesto: number, tasa: number): Promise<void> {
+  if (!Number.isFinite(tasa) || tasa <= 0 || !Number.isFinite(presupuesto) || presupuesto <= 0) return;
+  const hitos = (await db.query("SELECT id, monto FROM hito WHERE campana_id = $1 ORDER BY orden", [campanaId])).rows;
+  const pos = hitos.findIndex((x) => x.id === hitoId);
+  if (pos < 0) return;
+  const aU = (cop: number) => Math.round((cop / tasa) * UNIDAD);
+  let stroops: number;
+  if (pos === hitos.length - 1) {
+    stroops = aU(presupuesto) - hitos.slice(0, -1).reduce((acc, x) => acc + aU(Number(x.monto)), 0);
+  } else {
+    stroops = aU(Number(hitos[pos].monto));
+  }
+  if (!Number.isSafeInteger(stroops) || stroops <= 0) return;
+  await db.query(
+    `WITH a AS (
+       SELECT id, monto_usdc FROM aporte WHERE campana_id = $1 AND estado = 'confirmado'
+     ), t AS (SELECT SUM(monto_usdc) AS tot FROM a),
+     r AS (
+       SELECT a.id, ROUND(a.monto_usdc / t.tot * $3::numeric, 6) AS s,
+              row_number() OVER (ORDER BY a.monto_usdc DESC, a.id) AS rn
+         FROM a CROSS JOIN t WHERE t.tot > 0
+     ), d AS (SELECT $3::numeric - SUM(s) AS resto FROM r),
+     f AS (SELECT r.id, r.s + CASE WHEN r.rn = 1 THEN d.resto ELSE 0 END AS m FROM r CROSS JOIN d)
+     INSERT INTO atribucion (aporte_id, hito_id, monto_atribuido)
+     SELECT f.id, $2, f.m FROM f
+      WHERE f.m > 0 AND NOT EXISTS (SELECT 1 FROM atribucion WHERE hito_id = $2)
+     ON CONFLICT DO NOTHING`,
+    [campanaId, hitoId, `${Math.floor(stroops / UNIDAD)}.${String(stroops % UNIDAD).padStart(7, "0")}`],
+  );
+}
+
 export type ResultadoLiberacion = { yaLiberado: boolean; campanaCompletada: boolean };
 
 /**
@@ -132,7 +173,7 @@ export async function registrarLiberacion(
     if (!h) throw new ErrorLiberacion("Hito no encontrado.");
     if (h.estado === "liberado") return { yaLiberado: true, campanaCompletada: false };
     if (h.estado !== "aprobado") throw new ErrorLiberacion("Solo se puede liberar un hito aprobado.");
-    const c = (await db.query("SELECT estado FROM campana WHERE id = $1 FOR UPDATE", [h.campana_id])).rows[0];
+    const c = (await db.query("SELECT estado, presupuesto, tasa_cop_usdc FROM campana WHERE id = $1 FOR UPDATE", [h.campana_id])).rows[0];
     if (c.estado !== "en_ejecucion") {
       throw new ErrorLiberacion("La campaña aún no está totalmente fondeada (en ejecución); no se pueden liberar fondos.");
     }
@@ -140,6 +181,7 @@ export async function registrarLiberacion(
     await db.query(
       "INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1,$2,'hito',$3)", [usuarioId, `${ACCION_LIBERAR}:${txHash}`, hitoId],
     );
+    await congelarAtribucion(db, hitoId, h.campana_id, Number(c.presupuesto), c.tasa_cop_usdc == null ? NaN : Number(c.tasa_cop_usdc));
     const pend = (await db.query(
       "SELECT count(*)::int AS n FROM hito WHERE campana_id = $1 AND estado <> 'liberado'", [h.campana_id],
     )).rows[0];
