@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
 import {
-  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, donacionEspecie, donacionesDelDonador, movimientos, ErrorEspecie,
+  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, movimientos, ErrorEspecie,
 } from "../src/lib/dominio/especie.ts";
 import { transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
 
@@ -145,6 +145,16 @@ await check("el donador ve solo las suyas", async () => {
   const mias = await donacionesDelDonador(client, D1.u);
   if (mias.length < 4) throw new Error(`pocas: ${mias.length}`);
   eq((await donacionesDelDonador(client, D3.u)).length, 0, "D3 sin donaciones");
+});
+await check("listado: filtra por estado y por donador, con título de campaña y nombre", async () => {
+  const todas = await listarEspecie(client);
+  if (todas.length < 5) throw new Error(`pocas: ${todas.length}`);
+  const reg = await listarEspecie(client, { estados: ["registrada"] });
+  if (!reg.length || reg.some((x) => x.estado !== "registrada")) throw new Error("filtro por estado");
+  const mias = await listarEspecie(client, { donadorUsuarioId: D1.u });
+  eq(mias.length, todas.length, "todas son de D1");
+  eq(mias[0].campanaTitulo, "Pública", "título de campaña"); eq(mias[0].donador, "Donante Uno", "nombre del donador");
+  eq((await listarEspecie(client, { donadorUsuarioId: D3.u })).length, 0, "D3 vacío");
 });
 await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
   const t = await transparenciaCampana(client, C);

@@ -275,3 +275,22 @@ export async function movimientos(ex: Consulta, donacionId: string): Promise<Mov
     evidenciaSha256: (m.evidencia_sha256 as string | null) ?? null, usuarioId: (m.usuario_id as string | null) ?? null, fecha: m.fecha as Date,
   }));
 }
+
+export type FilaEspecie = DonacionEspecie & { campanaTitulo: string; donador: string };
+
+/** Listado con título de campaña y nombre del donador. Filtra por estados y/o por el usuario dueño. */
+export async function listarEspecie(ex: Consulta, f: { estados?: EstadoEspecie[]; donadorUsuarioId?: string } = {}): Promise<FilaEspecie[]> {
+  const cond: string[] = [];
+  const p: unknown[] = [];
+  if (f.estados?.length) { p.push(f.estados); cond.push(`de.estado = ANY($${p.length}::text[])`); }
+  if (f.donadorUsuarioId) { p.push(f.donadorUsuarioId); cond.push(`d.usuario_id = $${p.length}`); }
+  const r = await ex.query(
+    `SELECT de.*, ca.titulo AS campana_titulo, d.nombre_o_razon_social AS donador_nombre
+       FROM donacion_especie de
+       JOIN campana ca ON ca.id = de.campana_id
+       LEFT JOIN donador d ON d.id = de.donador_id
+      ${cond.length ? "WHERE " + cond.join(" AND ") : ""}
+      ORDER BY de.creada_en DESC`, p,
+  );
+  return r.rows.map((x) => ({ ...mapear(x), campanaTitulo: String(x.campana_titulo), donador: String(x.donador_nombre ?? "—") }));
+}
