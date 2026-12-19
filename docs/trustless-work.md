@@ -16,9 +16,9 @@ Fuentes oficiales: [REST intro](https://docs.trustlesswork.com/trustless-work/ap
 | Aprobar hito | `POST /escrow/multi-release/approve-milestone` | `contractId, milestoneIndex, approver` |
 | Liberar hito | `POST /escrow/multi-release/release-milestone-funds` | `contractId, milestoneIndex, releaseSigner` |
 | Enviar firmada | `POST /helper/send-transaction` | `{ signedXdr }` |
-| Consultar | `GET /helper/get-escrow-by-contract-ids?contractIds=...&validateOnChain=true` | devuelve lista con `milestones[].flags{approved,released,disputed,resolved}`, `balance` |
+| Consultar | `GET /helper/get-escrow-by-contract-ids?contractIds[]=...&validateOnChain=true` | devuelve lista con `milestones[].flags{approved,released,disputed,resolved}`, `balance` |
 
-Respuesta de `send-transaction` (200): `{ status, message, contractId?, escrow? }`. Tras el despliegue, el `contractId` (C...) sale de aquí (solo el ejemplo del OpenAPI lo muestra; ver NO VERIFICADO).
+Respuesta de `send-transaction` (200): `{ status, message, contractId?, escrow? }`. Tras el despliegue, el `contractId` (C...) sale de aquí (verificado en vivo, ver VERIFICADO).
 
 ## Roles en nuestro diseño
 | Campo | Wallet |
@@ -29,7 +29,7 @@ Respuesta de `send-transaction` (200): `{ status, message, contractId?, escrow? 
 | `signer` de `fund-escrow` | cada donante (RS o externo) |
 | `serviceProvider` de `change-milestone-status` | wallet del grupo (la API rechaza a otro) |
 
-Un hito = un elemento de `milestones` con su `amount`; `milestoneIndex` es la posición (base 0 NO VERIFICADO; el ejemplo usa "1").
+Un hito = un elemento de `milestones` con su `amount`; `milestoneIndex` es la posición (base 0, verificado).
 
 ## Varios donantes
 La página de tipos dice que multi-release se fondea "upfront or in parts", y el estado "Partially Funded" existe ([Funding Phase](https://docs.trustlesswork.com/trustless-work/introduction/technology-overview/escrow-lifecycle/funding-phase.md)): cualquier wallet con trustline puede depositar. No hay fondeo por hito: el saldo (`balance`) es un único fondo del contrato.
@@ -45,15 +45,28 @@ La página de tipos dice que multi-release se fondea "upfront or in parts", y el
 - Máximo 50 hitos. Errores 500 devuelven texto de causa (rol equivocado, hito ya liberado, etc.).
 - Las páginas docs y el OpenAPI difieren (roles/trustline como arreglo vs objeto, `plataformAddress`); usamos objeto y `platformAddress`, como el ejemplo del OpenAPI.
 
-## NO VERIFICADO
-1. Unidad de `amount` en fund/milestones (se asume USDC enteros/decimales, no stroops).
-2. Unidad de `platformFee` (docs: 0.5; OpenAPI ejemplo: 5 y 50; "no puede exceder 99 %"). Si 0 es válido.
-3. Que `milestoneIndex` empiece en 0.
-4. Forma exacta de `send-transaction` tras deploy en producción (campo `contractId`).
-5. **Liberación con fondeo parcial**: el error de release menciona "escrow balance does not match the defined earnings"; podría exigir saldo = suma de hitos (ver riesgo).
-6. Valor de `newStatus` esperado para "completado" (ejemplo: `Completed`) y si la aprobación exige ese estado.
-7. TTL de contratos (`extend-ttl` existe).
-8. Si `fund-escrow` admite varios fondeos de distintos signers (probable, sin confirmación explícita).
+## VERIFICADO (experimento en vivo, testnet, 2026-12-19; `scripts/experimento-trustless.mjs`)
+Cuentas desechables con Friendbot y trustline USDC; la API dev respondió con la llave real (no se registra).
+1. **Deploy**: `POST /deployer/multi-release` responde 201 `{status:"SUCCESS", unsignedTransaction}` (XDR de 1 operación `invokeHostFunction`, fuente = `signer`). Tras firmar con `signer` y enviar a `/helper/send-transaction`: 201 `{status, message, contractId:"C...", escrow:{...}}`. El `contractId` sale **de la respuesta de send-transaction** (campo `contractId`). El `escrow` incluye `milestones[].flags`, `platformFee`, `trustline.address` (contrato SAC de USDC, `C...`) y `receiverMemo`.
+2. **platformFee 0 es aceptado** (se lee de vuelta `platformFee:0`).
+3. **Unidad de `amount`**: USDC enteros/decimales, no stroops. Con hitos 10/20/30 se lee `amount` 10/20/30 en `get-escrow-by-contract-ids`.
+4. **`milestoneIndex` base 0**: "0" y "2" válidos con 3 hitos; "3" -> 400 `Invalid milestone index`.
+5. **Consulta**: el parámetro es un arreglo, hay que usar `contractIds[]=<id>` (con `contractIds=<id>` responde 400 "contractIds should not be empty"). Respuesta 200: lista con `contractId`, `contractBaseId`, `milestones[]` (`amount`, `status`, `evidence`, `flags`, `receiver`), `balance` (0 al inicio), `roles`, `trustline{address(emisor), contractId, symbol}`, `isActive`. Tarda unos segundos en indexar tras el deploy.
+6. **`newStatus`**: `"Completed"` aceptado por `change-milestone-status` (firma el `serviceProvider`); el hito queda `status:"Completed"`. `approve-milestone` firmado por el approver deja `flags.approved:true`.
+7. **Release exige antes**: hito `Completed` (si no: 400 "The milestone must be completed to release funds"); después, con saldo 0: 400 "The escrow balance must be equal to the amount of earnings defined for the escrow".
+8. **fund-escrow sin USDC**: no construye XDR; 400 `{message:"The signer has insufficient funds to fund the escrow."}`.
+9. Los errores de validación son 400 `{statusCode, message, details?, timestamp, path}` (no 500 como dice el OpenAPI); el cliente ya lee `message`.
+
+Del OpenAPI (`docs-json`): `fund-escrow` solo describe `amount` ("Amount to transfer to the escrow contract") y errores "Amount cannot be equal to or less than zero"; no restringe signers, pero tampoco dice "en partes". `release-milestone-funds` lista el error "The escrow balance must be equal to the amount of earnings defined for the escrow" sin más detalle.
+
+## NO VERIFICADO (requiere USDC de prueba; faucet.circle.com exige captcha)
+1. **Liberación con fondeo parcial**: el texto del error ("balance must be equal to the amount of earnings defined") sugiere que el saldo debe igualar la suma de hitos (o el monto liberado); no se pudo probar con saldo > 0. Riesgo: si exige igualdad total, no se puede liberar un hito hasta fondear todo. Probar fondeando 10, 30 y 60 y liberando el hito 0.
+2. **Varios fondeos de distintos signers** en un mismo escrow: sin evidencia (el fondeo falla sin USDC).
+3. Forma del XDR de `fund-escrow` (se espera `invokeHostFunction` transfer) y confirmación de `balance` tras fondear.
+4. TTL de contratos (`extend-ttl` existe).
+5. Si `amount` de `fund-escrow` usa la misma unidad que los hitos (se asume que sí).
+
+**Acción para el código**: `src/lib/trustless/client.ts` `getEscrow` usa `contractIds=` y debe usar `contractIds[]=` (hoy devolvería 400).
 
 ## Qué debe hacer el usuario
 1. Conectar la wallet RS (`GAG76Z...I5IO`) en `dapp.trustlesswork.com`, completar perfil (nombre, correo, caso de uso) y en Settings > API Keys > Testnet pulsar "Request API Key". Se muestra una sola vez: copiarla.
