@@ -14,9 +14,13 @@
     "test:stellar": "node scripts/test-stellar.mjs",
     "test:cursos": "node scripts/test-cursos.mjs",
     "test:campanas": "node scripts/test-campanas.mjs",
-    "test:habilitacion": "node scripts/test-habilitacion.mjs"
+    "test:habilitacion": "node scripts/test-habilitacion.mjs",
+    "test:evidencias": "node scripts/test-evidencias.mjs",
+    "test:admin": "node scripts/test-admin.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@stellar/stellar-sdk": "^17.5.0",
     "jose": "^6.3.1",

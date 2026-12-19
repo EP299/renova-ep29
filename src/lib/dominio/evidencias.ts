@@ -1,0 +1,114 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { Ejecutor } from "./campanas";
+
+/** Error de regla de negocio (mensaje apto para el usuario). */
+export class ErrorDominio extends Error {}
+
+export const MAX_BYTES = 5 * 1024 * 1024;
+export const ESTADOS_CAMPANA_EVIDENCIA = ["aprobada", "publicada", "en_ejecucion"];
+
+export type TipoArchivo = { mime: string; ext: string };
+
+/** Detecta el tipo real por los bytes iniciales (no confía en el nombre ni en el Content-Type). */
+export function detectarTipo(b: Uint8Array): TipoArchivo | null {
+  const eq = (o: number, s: number[]) => s.every((v, i) => b[o + i] === v);
+  if (eq(0, [0xff, 0xd8, 0xff])) return { mime: "image/jpeg", ext: "jpg" };
+  if (eq(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { mime: "image/png", ext: "png" };
+  if (eq(0, [0x52, 0x49, 0x46, 0x46]) && eq(8, [0x57, 0x45, 0x42, 0x50])) return { mime: "image/webp", ext: "webp" };
+  if (eq(0, [0x25, 0x50, 0x44, 0x46, 0x2d])) return { mime: "application/pdf", ext: "pdf" };
+  return null;
+}
+
+/** Valida tamaño y tipo; devuelve el tipo detectado y el SHA-256 (hex) de los bytes. */
+export function validarArchivo(b: Uint8Array): TipoArchivo & { sha256: string } {
+  if (b.length === 0) throw new ErrorDominio("El archivo está vacío.");
+  if (b.length > MAX_BYTES) throw new ErrorDominio("El archivo supera el máximo de 5 MB.");
+  const t = detectarTipo(b);
+  if (!t) throw new ErrorDominio("Formato no permitido. Usa JPG, PNG, WebP o PDF.");
+  return { ...t, sha256: createHash("sha256").update(b).digest("hex") };
+}
+
+export function nuevaClave(campanaId: string, hitoId: string, ext: string): string {
+  return `evidencias/${campanaId}/${hitoId}/${randomUUID()}.${ext}`;
+}
+
+/**
+ * Comprueba que el hito pertenece a una campaña del usuario (grupo) y admite evidencia.
+ * Se llama antes de subir el archivo al bucket.
+ */
+export async function verificarHitoSubible(db: Ejecutor, hitoId: string, usuarioId: string): Promise<{ campanaId: string }> {
+  const r = (await db.query(
+    `SELECT h.estado AS hito_estado, c.id AS campana_id, c.estado AS campana_estado
+       FROM hito h JOIN campana c ON c.id = h.campana_id JOIN grupo g ON g.id = c.grupo_id
+      WHERE h.id = $1 AND g.usuario_id = $2`, [hitoId, usuarioId],
+  )).rows[0];
+  if (!r) throw new ErrorDominio("Hito no encontrado.");
+  if (!ESTADOS_CAMPANA_EVIDENCIA.includes(r.campana_estado)) throw new ErrorDominio("La campaña aún no admite evidencias.");
+  if (!["pendiente", "evidencia_enviada"].includes(r.hito_estado)) throw new ErrorDominio("Este hito ya fue aprobado; no admite más evidencia.");
+  return { campanaId: r.campana_id };
+}
+
+async function conTx<T>(db: Ejecutor, fn: () => Promise<T>): Promise<T> {
+  await db.query("BEGIN");
+  try {
+    const r = await fn();
+    await db.query("COMMIT");
+    return r;
+  } catch (e) {
+    await db.query("ROLLBACK");
+    throw e;
+  }
+}
+
+export type NuevaEvidencia = {
+  hitoId: string;
+  usuarioId: string;
+  archivoKey: string;
+  sha256: string;
+  descripcion: string;
+  cumplePrivacidad: boolean;
+};
+
+/** Registra la evidencia y deja el hito en evidencia_enviada. */
+export async function registrarEvidencia(db: Ejecutor, i: NuevaEvidencia): Promise<string> {
+  if (!i.cumplePrivacidad) throw new ErrorDominio("Debes confirmar que la evidencia cumple la política de privacidad.");
+  const desc = i.descripcion.trim();
+  if (!desc) throw new ErrorDominio("La descripción es obligatoria.");
+  if (desc.length > 2000) throw new ErrorDominio("La descripción es demasiado larga.");
+  return conTx(db, async () => {
+    await db.query("SELECT id FROM hito WHERE id = $1 FOR UPDATE", [i.hitoId]);
+    await verificarHitoSubible(db, i.hitoId, i.usuarioId);
+    const ev = (await db.query(
+      `INSERT INTO evidencia (hito_id, archivo_key, sha256, descripcion, cumple_privacidad)
+       VALUES ($1,$2,$3,$4,true) RETURNING id`, [i.hitoId, i.archivoKey, i.sha256, desc],
+    )).rows[0];
+    await db.query("UPDATE hito SET estado = 'evidencia_enviada' WHERE id = $1", [i.hitoId]);
+    return ev.id as string;
+  });
+}
+
+/** TODO(Trustless Work): al aprobar un hito, liberar su monto del escrow y marcar el hito 'liberado'. */
+export async function alAprobarHito(hitoId: string): Promise<void> {
+  void hitoId; // TODO: gancho para la liberación on-chain (RF-34); por ahora solo queda 'aprobado'.
+}
+
+/** RS aprueba o rechaza la evidencia pendiente de un hito. Rechazar exige comentario. */
+export async function revisarHito(
+  db: Ejecutor, hitoId: string, decision: "aprobar" | "rechazar", revisorId: string, comentario?: string,
+): Promise<void> {
+  const motivo = comentario?.trim() ?? "";
+  if (decision === "rechazar" && !motivo) throw new ErrorDominio("El motivo del rechazo es obligatorio.");
+  await conTx(db, async () => {
+    const h = (await db.query("SELECT estado FROM hito WHERE id = $1 FOR UPDATE", [hitoId])).rows[0];
+    if (!h) throw new ErrorDominio("Hito no encontrado.");
+    if (h.estado !== "evidencia_enviada") throw new ErrorDominio("El hito no tiene evidencia pendiente de revisión.");
+    if (decision === "aprobar") {
+      await db.query("UPDATE evidencia SET estado='aprobada', revisor_id=$2 WHERE hito_id=$1 AND estado='enviada'", [hitoId, revisorId]);
+      await db.query("UPDATE hito SET estado='aprobado', aprobado_por=$2 WHERE id=$1", [hitoId, revisorId]);
+    } else {
+      await db.query("UPDATE evidencia SET estado='rechazada', motivo_rechazo=$3, revisor_id=$2 WHERE hito_id=$1 AND estado='enviada'", [hitoId, revisorId, motivo]);
+      await db.query("UPDATE hito SET estado='pendiente' WHERE id=$1", [hitoId]);
+    }
+  });
+  if (decision === "aprobar") await alAprobarHito(hitoId);
+}
