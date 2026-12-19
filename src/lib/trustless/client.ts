@@ -143,7 +143,7 @@ export async function getEscrow(
   validateOnChain = false,
 ): Promise<EscrowInfo | null> {
   const q = new URLSearchParams();
-  q.append("contractIds", contractId);
+  q.append("contractIds[]", contractId);
   if (validateOnChain) q.set("validateOnChain", "true");
   const r = await request<EscrowInfo[]>(
     "GET",
