@@ -1,0 +1,33 @@
+import { verifyChallenge } from "@/lib/auth/challenge";
+import { consumirNonce, crearSesion, guardarRegistro } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { ROLES, type Rol } from "@/lib/roles";
+
+const fallo = () => Response.json({ error: "No se pudo verificar la firma." }, { status: 401 });
+
+export async function POST(request: Request) {
+  // El nonce se consume siempre (un solo uso), sea válida o no la firma.
+  const pendiente = await consumirNonce();
+  let xdr: unknown;
+  try {
+    ({ xdr } = await request.json());
+  } catch {
+    return fallo();
+  }
+  if (!pendiente || typeof xdr !== "string" || !verifyChallenge(xdr, pendiente.wallet, pendiente.nonce)) {
+    return fallo();
+  }
+
+  const r = await db().query<{ id: string; rol: Rol; activo: boolean }>(
+    "SELECT id, rol, activo FROM usuario WHERE wallet = $1",
+    [pendiente.wallet],
+  );
+  const u = r.rows[0];
+  if (!u) {
+    await guardarRegistro(pendiente.wallet);
+    return Response.json({ registro: true });
+  }
+  if (!u.activo) return fallo();
+  await crearSesion({ id: u.id, rol: u.rol, wallet: pendiente.wallet });
+  return Response.json({ ok: true, destino: ROLES[u.rol].path });
+}

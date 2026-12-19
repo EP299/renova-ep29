@@ -1,7 +1,18 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { esWalletValida, verificarSello, type ResultadoSello } from "@/lib/stellar/sello";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ wallet?: string | string[] }> }) {
+type SP = Promise<{ wallet?: string | string[] }>;
+
+export default function Page({ searchParams }: { searchParams: SP }) {
+  return (
+    <Suspense fallback={<main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16"><h1 className="text-3xl font-bold">Verificar Sello Renova</h1></main>}>
+      <Contenido searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Contenido({ searchParams }: { searchParams: SP }) {
   await connection();
   const sp = await searchParams;
   const raw = Array.isArray(sp.wallet) ? sp.wallet[0] : sp.wallet;

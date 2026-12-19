@@ -1,6 +1,17 @@
+import { Suspense } from "react";
 import Pendiente from "@/components/Pendiente";
+import { requireRole } from "@/lib/auth/session";
 import { ROLES } from "@/lib/roles";
 
+async function Contenido() {
+  const u = await requireRole("rs");
+  return <Pendiente titulo={`Hola, ${u.nombre}`} detalle={ROLES.rs.detalle} />;
+}
+
 export default function Page() {
-  return <Pendiente titulo={ROLES.rs.titulo} detalle={ROLES.rs.detalle} />;
+  return (
+    <Suspense fallback={null}>
+      <Contenido />
+    </Suspense>
+  );
 }

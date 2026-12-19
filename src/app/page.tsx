@@ -10,6 +10,7 @@ export default function Home() {
         De la capacitación al financiamiento: donaciones protegidas en un escrow y verificables sobre Stellar.
       </p>
       <div className="mt-8 flex gap-3">
+        <Link href="/ingresar" className="rounded-lg border border-emerald-700 px-5 py-2.5 font-medium text-emerald-800 hover:bg-emerald-50">Ingresar</Link>
         <Link href="/campanas" className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800">Ver campañas</Link>
         <Link href="/verificar" className="rounded-lg border border-slate-300 px-5 py-2.5 font-medium hover:bg-slate-50">Verificar un sello</Link>
       </div>
