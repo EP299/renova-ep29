@@ -1,0 +1,94 @@
+import { Suspense } from "react";
+import { requireRole } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { grupoDeUsuario, selloDeGrupo } from "@/lib/dominio/habilitacion";
+import { tieneTrustline } from "@/lib/dominio/habilitacion-stellar";
+import { ASSET_CODE, explorerUrl, getIssuer, verificarSello } from "@/lib/stellar/sello";
+import ActivarSello from "@/components/habilitacion/ActivarSello";
+import ImprimirBoton from "@/components/habilitacion/ImprimirBoton";
+
+const ETIQUETA: Record<string, string> = {
+  en_formacion: "En formación",
+  listo: "Listo para habilitación",
+  habilitado: "Habilitado",
+  revocado: "Revocado",
+};
+
+function Marco({ children }: { children: React.ReactNode }) {
+  return <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">{children}</main>;
+}
+
+async function Contenido() {
+  const u = await requireRole("grupo");
+  const g = await grupoDeUsuario(db(), u.id);
+  if (!g) {
+    return <Marco><h1 className="text-3xl font-bold">Sello Renova</h1><p className="mt-4 text-slate-600">No tienes un grupo registrado.</p></Marco>;
+  }
+  const estado = g.estado_habilitacion;
+  let issuer = "";
+  let error: string | null = null;
+  let vigente = false;
+  let trustline = false;
+  try {
+    issuer = getIssuer();
+    if (estado === "listo" || estado === "habilitado") {
+      trustline = await tieneTrustline(u.wallet, issuer);
+      if (estado === "habilitado") vigente = (await verificarSello(u.wallet, issuer)).vigente;
+    }
+  } catch (e) {
+    error = e instanceof Error ? e.message : "No se pudo consultar la red Stellar.";
+  }
+  const sello = estado === "habilitado" ? await selloDeGrupo(db(), g.id) : null;
+
+  if (vigente) {
+    return (
+      <Marco>
+        <section className="rounded-xl border-4 border-double border-emerald-700 p-8 text-center">
+          <p className="text-sm uppercase tracking-widest text-slate-500">Certificado</p>
+          <h1 className="mt-2 text-3xl font-bold text-emerald-700">Sello Renova vigente</h1>
+          <p className="mt-6 text-xl font-semibold">{g.nombre_organizacion}</p>
+          <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-left text-sm">
+            <dt className="text-slate-500">Activo</dt><dd>{sello?.asset_code ?? ASSET_CODE}</dd>
+            <dt className="text-slate-500">Emisor</dt><dd className="break-all font-mono">{sello?.emisor ?? issuer}</dd>
+            <dt className="text-slate-500">Wallet del grupo</dt><dd className="break-all font-mono">{u.wallet}</dd>
+            {sello?.tx_hash && (<><dt className="text-slate-500">Transacción</dt><dd className="break-all font-mono">{sello.tx_hash}</dd></>)}
+            {g.aprobado_en && (<><dt className="text-slate-500">Aprobado</dt><dd>{new Date(g.aprobado_en).toLocaleDateString("es-CO")}</dd></>)}
+            <dt className="text-slate-500">Red</dt><dd>Stellar testnet</dd>
+          </dl>
+          <p className="mt-6 text-xs text-slate-500">Verifica este sello en /verificar?wallet={u.wallet}</p>
+        </section>
+        <div className="mt-6 flex flex-wrap items-center gap-4 print:hidden">
+          <ImprimirBoton />
+          <a href={`/verificar?wallet=${u.wallet}`} className="text-emerald-700 underline">Verificar públicamente</a>
+          <a href={explorerUrl(u.wallet)} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">Ver en Stellar Expert</a>
+        </div>
+      </Marco>
+    );
+  }
+
+  return (
+    <Marco>
+      <h1 className="text-3xl font-bold">Sello Renova</h1>
+      <p className="mt-2 text-slate-600">Estado de habilitación: <strong>{ETIQUETA[estado] ?? estado}</strong></p>
+      {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
+      {estado === "en_formacion" && <p className="mt-6 text-slate-600">Completa tu formación para solicitar el sello.</p>}
+      {(estado === "listo" || estado === "habilitado") && !trustline && !error && (
+        <div className="mt-6">
+          <p className="mb-3 text-slate-600">Activa tu sello firmando con tu wallet. Es gratuito y no entrega claves a la plataforma.</p>
+          <ActivarSello />
+        </div>
+      )}
+      {estado === "listo" && trustline && <p className="mt-6 text-slate-600">Sello activado. Esperando la aprobación de RS.</p>}
+      {estado === "habilitado" && trustline && !error && <p className="mt-6 text-slate-600">Tu sello aún no figura vigente en la red. Contacta a RS.</p>}
+      {estado === "revocado" && <p className="mt-6 text-red-700">Tu sello fue revocado.</p>}
+    </Marco>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<Marco><h1 className="text-3xl font-bold">Sello Renova</h1></Marco>}>
+      <Contenido />
+    </Suspense>
+  );
+}

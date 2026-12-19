@@ -1,0 +1,64 @@
+// Prueba de la lógica de BD de habilitación con PGlite (la parte Stellar está en test-stellar.mjs).
+import { PGlite } from "@electric-sql/pglite";
+import { migrate, upsertUsuario } from "./lib/db.mjs";
+import { registrarEmision, grupoDeUsuario } from "../src/lib/dominio/habilitacion.ts";
+
+const pg = new PGlite();
+const ex = {
+  async query(sql, params) {
+    if (params && params.length) return pg.query(sql, params);
+    const res = await pg.exec(sql);
+    return res[res.length - 1] ?? { rows: [] };
+  },
+};
+await migrate(ex);
+
+let fallos = 0;
+const check = async (n, fn) => {
+  try { await fn(); console.log("PASS", n); } catch (e) { fallos++; console.log("FAIL", n, "-", e.message); }
+};
+const ok = (c, m) => { if (!c) throw new Error(m); };
+const W = (c) => "G" + c.repeat(55);
+
+const rs = await upsertUsuario(ex, "admin", W("A"), "RS");
+const u1 = await upsertUsuario(ex, "grupo", W("B"), "G1");
+const u2 = await upsertUsuario(ex, "grupo", W("C"), "G2");
+const g1 = (await ex.query("INSERT INTO grupo (usuario_id, nombre_organizacion, estado_habilitacion) VALUES ($1,'Org 1','listo') RETURNING id", [u1])).rows[0].id;
+const g2 = (await ex.query("INSERT INTO grupo (usuario_id, nombre_organizacion) VALUES ($1,'Org 2') RETURNING id", [u2])).rows[0].id;
+const cuenta = async (t, id) => Number((await ex.query(`SELECT count(*)::int AS n FROM ${t} WHERE ${t === "auditoria" ? "entidad_id" : "grupo_id"} = $1`, [id])).rows[0].n);
+
+await check("grupoDeUsuario devuelve el grupo y su wallet", async () => {
+  const g = await grupoDeUsuario(ex, u1);
+  ok(g && g.id === g1 && g.wallet === W("B"), "grupo incorrecto");
+  ok((await grupoDeUsuario(ex, rs)) === null, "debía ser null");
+});
+await check("rechaza grupo no listo", async () => {
+  let err = null;
+  try { await registrarEmision(ex, { grupoId: g2, aprobadoPor: rs, emisor: W("A"), txHash: "h2" }); } catch (e) { err = e; }
+  ok(err, "debía fallar");
+  ok((await cuenta("sello", g2)) === 0, "no debe haber sello");
+});
+await check("emisión cambia estado, crea sello y auditoría", async () => {
+  const r = await registrarEmision(ex, { grupoId: g1, aprobadoPor: rs, emisor: W("A"), txHash: "h1" });
+  ok(r.creado === true, "creado");
+  const g = (await ex.query("SELECT estado_habilitacion, aprobado_en, aprobado_por FROM grupo WHERE id=$1", [g1])).rows[0];
+  ok(g.estado_habilitacion === "habilitado" && g.aprobado_en && g.aprobado_por === rs, "estado/aprobado");
+  const s = (await ex.query("SELECT * FROM sello WHERE grupo_id=$1", [g1])).rows[0];
+  ok(s.asset_code === "RENOVA" && s.estado === "vigente" && s.tx_hash === "h1" && s.emisor === W("A"), "sello");
+  const a = (await ex.query("SELECT accion, entidad, usuario_id FROM auditoria WHERE entidad_id=$1", [g1])).rows;
+  ok(a.length === 1 && a[0].accion === "aprobar_habilitacion" && a[0].entidad === "grupo" && a[0].usuario_id === rs, "auditoría");
+});
+await check("idempotente: segunda emisión no duplica", async () => {
+  const r = await registrarEmision(ex, { grupoId: g1, aprobadoPor: rs, emisor: W("A"), txHash: "h-otro" });
+  ok(r.creado === false, "no debía crear");
+  ok((await cuenta("sello", g1)) === 1 && (await cuenta("auditoria", g1)) === 1, "duplicados");
+  ok((await ex.query("SELECT tx_hash FROM sello WHERE grupo_id=$1", [g1])).rows[0].tx_hash === "h1", "tx_hash cambió");
+});
+await check("grupo inexistente falla", async () => {
+  let err = null;
+  try { await registrarEmision(ex, { grupoId: "00000000-0000-0000-0000-000000000000", aprobadoPor: rs, emisor: W("A"), txHash: "x" }); } catch (e) { err = e; }
+  ok(err, "debía fallar");
+});
+
+console.log(fallos ? `${fallos} fallos` : "Todo bien");
+process.exit(fallos ? 1 : 0);

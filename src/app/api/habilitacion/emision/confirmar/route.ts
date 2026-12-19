@@ -1,0 +1,31 @@
+import { connection } from "next/server";
+import { requireRole } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { grupoPorId, registrarEmision } from "@/lib/dominio/habilitacion";
+import { validarXdrFirmado } from "@/lib/dominio/habilitacion-stellar";
+import { enviarTransaccion, getIssuer } from "@/lib/stellar/sello";
+
+export async function POST(req: Request) {
+  await connection();
+  const u = await requireRole("rs");
+  const body = await req.json().catch(() => ({}));
+  try {
+    const issuer = getIssuer();
+    if (u.wallet !== issuer) return Response.json({ error: "Tu wallet no es la del emisor del sello." }, { status: 403 });
+    const g = typeof body?.grupoId === "string" ? await grupoPorId(db(), body.grupoId) : null;
+    if (!g) return Response.json({ error: "Grupo no encontrado." }, { status: 404 });
+    if (g.estado_habilitacion === "habilitado") return Response.json({ ok: true, yaHabilitado: true });
+    if (g.estado_habilitacion !== "listo") return Response.json({ error: "El grupo no está en estado 'listo'." }, { status: 409 });
+    validarXdrFirmado(body?.xdr, "emision", { fuente: u.wallet, issuer, grupoWallet: g.wallet });
+    const r = await enviarTransaccion(body.xdr);
+    const client = await db().connect();
+    try {
+      await registrarEmision(client, { grupoId: g.id, aprobadoPor: u.id, emisor: issuer, txHash: r.hash });
+    } finally {
+      client.release();
+    }
+    return Response.json({ ok: true, hash: r.hash });
+  } catch (e) {
+    return Response.json({ error: e instanceof Error ? e.message : "Error al emitir el sello." }, { status: 400 });
+  }
+}
