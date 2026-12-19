@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { ETIQUETA_ESPECIE, listarEspecie, movimientos } from "@/lib/dominio/especie";
+import { ETIQUETA_ESPECIE, evidenciaRecepcion, listarEspecie, movimientos } from "@/lib/dominio/especie";
+import { urlLectura } from "@/lib/storage";
 import LineaTiempo from "@/components/especie/LineaTiempo";
 import AccionEspecie from "@/components/especie/AccionEspecie";
 import CancelarEspecie from "./AccionDonador";
@@ -13,6 +14,12 @@ async function Contenido() {
   const u = await requireRole("donador");
   const lista = await listarEspecie(db(), { donadorUsuarioId: u.id });
   const tiempos = new Map(await Promise.all(lista.map(async (d) => [d.id, await movimientos(db(), d.id, { conDetalle: true })] as const)));
+  // La evidencia de recepción solo se enseña al donador cuando RS ya aceptó la entrega.
+  const fotos = new Map<string, string>();
+  for (const d of lista.filter((x) => x.estado === "entregada" || x.estado === "en_uso")) {
+    const ev = await evidenciaRecepcion(db(), d.id);
+    if (ev) { try { fotos.set(d.id, await urlLectura(ev.key)); } catch { /* almacenamiento no disponible */ } }
+  }
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <h1 className="text-3xl font-bold">Mis donaciones en especie</h1>
@@ -29,6 +36,7 @@ async function Contenido() {
               {d.valorValidado != null && <> · validado por RS: {d.valorValidado.toLocaleString("es-CO")} COP</>}
             </p>
             {d.motivo && <p className="mt-1 text-sm text-slate-600">Motivo: {d.motivo}</p>}
+            {fotos.get(d.id) && <a href={fotos.get(d.id)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm text-emerald-700 underline">Ver la evidencia de la entrega (aprobada por RS)</a>}
             <LineaTiempo movimientos={tiempos.get(d.id) ?? []} />
             {d.estado === "validada" && <div className="mt-3"><AccionEspecie id={d.id} estado="en_transito" etiqueta="Registrar que ya va en camino" campos={["zona", "detalle"]} /></div>}
             {(d.estado === "registrada" || d.estado === "validada" || d.estado === "en_transito") && <div className="mt-3"><CancelarEspecie id={d.id} /></div>}

@@ -332,3 +332,39 @@ export async function listarEspecie(ex: Consulta, f: { estados?: EstadoEspecie[]
   );
   return r.rows.map((x) => ({ ...mapear(x), campanaTitulo: String(x.campana_titulo), donador: String(x.donador_nombre ?? "—") }));
 }
+
+export const ESTADOS_PUBLICOS_ESPECIE: EstadoEspecie[] = ["validada", "en_transito", "entregada", "en_uso"];
+
+export type EspeciePublica = {
+  id: string;
+  descripcion: string;
+  categoria: string | null;
+  cantidad: number;
+  valor: number; // valor validado por RS (estimación, no verificada en cadena)
+  municipio: string | null;
+  estado: EstadoEspecie;
+  historial: { estado: EstadoEspecie; zona: string | null; fecha: Date }[];
+};
+
+/**
+ * Vista pública (sin sesión) de las donaciones en especie de una campaña. Solo las validadas en adelante.
+ * Nunca incluye el nombre del donador, el detalle privado del lugar, las notas ni los archivos de evidencia.
+ * El total va aparte: el valor en especie no se mezcla con los USDC.
+ */
+export async function especiePublica(ex: Consulta, campanaId: string): Promise<{ items: EspeciePublica[]; valorTotal: number }> {
+  const r = await ex.query(
+    `SELECT id, descripcion, categoria, cantidad, valor_validado, municipio, estado
+       FROM donacion_especie WHERE campana_id = $1 AND estado = ANY($2::text[]) ORDER BY creada_en`,
+    [campanaId, ESTADOS_PUBLICOS_ESPECIE],
+  );
+  const items: EspeciePublica[] = [];
+  for (const x of r.rows) {
+    const h = await ex.query("SELECT estado, zona, fecha FROM movimiento_custodia WHERE donacion_id = $1 AND estado = ANY($2::text[]) ORDER BY fecha, id", [x.id, ESTADOS_PUBLICOS_ESPECIE]);
+    items.push({
+      id: String(x.id), descripcion: String(x.descripcion), categoria: (x.categoria as string | null) ?? null, cantidad: Number(x.cantidad),
+      valor: Number(x.valor_validado ?? 0), municipio: (x.municipio as string | null) ?? null, estado: String(x.estado) as EstadoEspecie,
+      historial: h.rows.map((m) => ({ estado: String(m.estado) as EstadoEspecie, zona: (m.zona as string | null) ?? null, fecha: m.fecha as Date })),
+    });
+  }
+  return { items, valorTotal: items.reduce((s, i) => s + i.valor, 0) };
+}

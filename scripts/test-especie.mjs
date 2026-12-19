@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
 import {
-  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, movimientos, ErrorEspecie,
+  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, especiePublica, movimientos, ErrorEspecie,
 } from "../src/lib/dominio/especie.ts";
 import { transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
 
@@ -181,6 +181,20 @@ await check("recepción devuelta por RS: el grupo puede volver a confirmar; evid
   eq((await listarEspecie(client, { grupoUsuarioId: otroGrupoU })).length, 0, "otro grupo vacío");
   const notas = (await movimientos(client, x)).map((m) => m.nota ?? "").join("|");
   if (!notas.includes("Recepción devuelta por RS")) throw new Error("no quedó el movimiento de devolución");
+});
+await check("vista pública: solo validadas en adelante, sin donador, detalle ni notas; total aparte", async () => {
+  const p = await especiePublica(client, C);
+  if (!p.items.length) throw new Error("sin items");
+  if (p.items.some((i) => ["registrada", "rechazada", "cancelada"].includes(i.estado))) throw new Error("incluye estados no públicos");
+  const json = JSON.stringify(p);
+  for (const prohibido of ["Donante Uno", "Bodega", "Se ven rostros", "devuelta", "evidencias/", HASH, "donador", "detalle"]) {
+    if (json.includes(prohibido)) throw new Error(`expone "${prohibido}"`);
+  }
+  eq(p.valorTotal, p.items.reduce((a, i) => a + i.valor, 0), "total");
+  if (!p.items.every((i) => i.valor > 0)) throw new Error("valor validado faltante");
+  const en = p.items.find((i) => i.estado === "en_uso");
+  eq(en.historial.map((h) => h.estado).join(","), "validada,en_transito,en_transito,entregada,en_uso", "historial público");
+  eq((await especiePublica(client, Cotra)).items.length, 0, "otra campaña vacía");
 });
 await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
   const t = await transparenciaCampana(client, C);
