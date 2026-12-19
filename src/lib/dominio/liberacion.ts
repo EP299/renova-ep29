@@ -44,14 +44,16 @@ function exigirEscrowEnEjecucion(d: DatosHitoEscrow): string {
   return d.escrowId;
 }
 
-/** Texto de evidencia para Trustless Work: hash SHA-256 y descripción (sin URLs ni datos personales). */
+/**
+ * Texto de evidencia para Trustless Work: solo el hash SHA-256 (RNF-01, issue #24). La descripción que escribe el
+ * grupo es texto libre y no se escribe en la cadena; se queda en la base de datos.
+ */
 export async function evidenciaParaEscrow(db: Ejecutor, hitoId: string): Promise<string> {
   const e = (await db.query(
-    "SELECT sha256, descripcion FROM evidencia WHERE hito_id = $1 AND estado <> 'rechazada' ORDER BY fecha DESC LIMIT 1", [hitoId],
+    "SELECT sha256 FROM evidencia WHERE hito_id = $1 AND estado <> 'rechazada' ORDER BY fecha DESC LIMIT 1", [hitoId],
   )).rows[0];
   if (!e) throw new ErrorLiberacion("El hito no tiene evidencia.");
-  const desc = String(e.descripcion ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-  return `sha256:${e.sha256 ?? "sin-hash"} | ${desc}`;
+  return `sha256:${e.sha256 ?? "sin-hash"}`;
 }
 
 export async function accionRegistrada(db: Ejecutor, hitoId: string, accion: string): Promise<string | null> {

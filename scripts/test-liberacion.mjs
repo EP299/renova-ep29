@@ -45,7 +45,7 @@ await check("índice base 0 por orden", async () => {
 });
 await check("evidencia para escrow: hash + descripción", async () => {
   const t = await evidenciaParaEscrow(client, hEv.id);
-  if (t !== "sha256:abc123 | Taller realizado") throw new Error(t);
+  if (t !== "sha256:abc123") throw new Error(t);
 });
 await rechaza("completar: otro grupo no puede", () => verificarCompletable(client, hEv.id, uo.id), /no encontrado/);
 await rechaza("completar: exige evidencia enviada", () => verificarCompletable(client, h1.id, ug.id), /evidencia enviada/);
