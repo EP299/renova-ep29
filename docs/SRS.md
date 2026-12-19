@@ -5,10 +5,10 @@
 | Proyecto | Renova, programa de fortalecimiento y financiamiento de grupos beneficiarios |
 | Cliente / fundación | Reciclando Sonrisas (RS), Atlántico, Colombia |
 | Reto | Reto Renova · Bloque Solidario (QuillaBlocks), testnet de Stellar |
-| Versión | 0.3 (borrador para hackathon) |
+| Versión | 0.4 (borrador para hackathon) |
 | Fecha | 2026-12-19 |
 | Fuente adicional | Presentación institucional de Reciclando Sonrisas |
-| Estado | Borrador actualizado con las decisiones del issue #27 (BAKEKI) y correcciones de revisión. Los puntos marcados como **(propuesto)** siguen siendo propuestas del equipo, no requisitos de la fundación. |
+| Estado | Borrador v0.4: decisiones del issue #27 (BAKEKI), correcciones de revisión y destino de fondos no liberados (Fondo de RS). Los puntos marcados como **(propuesto)** siguen siendo propuestas del equipo, no requisitos de la fundación. |
 
 ---
 
@@ -48,6 +48,7 @@ Todo el sistema opera sobre **Stellar testnet**. No se contempla mainnet.
 | Evidencia | Foto o documento que el grupo sube para demostrar un hito. |
 | Escrow | Cuenta/contrato que retiene los fondos hasta la liberación de cada hito. |
 | Escrow multi-release | Escrow con varios hitos liberables de forma independiente. Implementado con Trustless Work. |
+| Fondo de RS | Fondo de Reciclando Sonrisas al que pasan los fondos no liberados de una campaña cancelada o que vence sin alcanzar la meta. Se usa para financiar otras campañas (RF-49, RF-50). |
 | Trustless Work | Infraestructura de escrows sobre Stellar usada por el proyecto (ver referencias). |
 | USDC testnet | Stablecoin de prueba usada para fondear los escrows. |
 | Wallet | Billetera Stellar del usuario (Varial, antes Freighter, o compatible con Stellar Wallets Kit). |
@@ -214,6 +215,13 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 | RF-47 | Vista financiera simple para el grupo: recibido, liberado y pendiente por campaña. Se apoya en RF-37. No es contabilidad, que sigue fuera de alcance (propuesto). | Could | Los montos coinciden con los de RF-37 y solo muestran datos de la plataforma. |
 | RF-48 | RS carga un diagnóstico inicial del grupo (formulario corto de capacidades y brechas) al inicio del fortalecimiento (propuesto). | Could | El diagnóstico queda asociado al grupo y registra quién lo cargó y cuándo. |
 
+### 3.9 Cancelación y destino de fondos no liberados
+
+| ID | Requisito | Prioridad | Criterios de aceptación |
+|---|---|---|---|
+| RF-49 | Destino de fondos no liberados (propuesto). Si una campaña se cancela, o su plazo de financiación vence sin alcanzar la meta, los fondos no liberados a hitos no se devuelven a los donadores: pasan al Fondo de RS para financiar otras campañas. Si RS rechaza definitivamente una evidencia tras las correcciones, puede cancelar la campaña; el hito no se reemplaza y no se abre disputa por ese motivo. | Must | (a) Antes de firmar un aporte, la pantalla de donación muestra un aviso: si la campaña se cancela o no alcanza su meta, los fondos no liberados pasan al Fondo de RS para otras campañas. (b) La cancelación cambia el estado a "Cancelada" con motivo registrado. Los fondos ya liberados a hitos aprobados no cambian. (c) RS transfiere los fondos no liberados desde el escrow firmando en su wallet como resolutor de disputas (consistente con RNF-04); el sistema solo registra el estado y el hash. (d) La transferencia no puede hacerse sin registro: queda en el registro de auditoría (RF-42) con usuario, fecha y hash, y se muestra en la página pública de transparencia. (e) La vista del donador y la página pública muestran la cancelación y el destino de los fondos no liberados, con el hash de la transacción. |
+| RF-50 | RS registra la transferencia de fondos no liberados al Fondo de RS, con el hash de la transacción (propuesto). | Should | RS ingresa el monto y el hash de la transferencia; el sistema lo guarda, enlaza el hash al explorador de testnet (RF-40) y lo muestra en la transparencia de la campaña. Solo RS puede registrarla. Sin hash registrado, la transferencia figura como pendiente. |
+
 ---
 
 ## 4. Requisitos no funcionales
@@ -295,7 +303,7 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 
 1. El donador (verificado por RS si es externo) inicia sesión con su wallet.
 2. Elige una campaña publicada y el monto.
-3. Firma el fondeo del escrow en su wallet.
+3. Antes de firmar, lee el aviso sobre el destino de los fondos no liberados (RF-49) y firma el fondeo del escrow en su wallet.
 4. El sistema confirma la transacción, registra el aporte y actualiza el monto recibido.
 5. RS emite el certificado de donación (RF-36).
 
@@ -307,12 +315,21 @@ La columna "Ubicación" indica dónde vive el dato. Off-chain significa PostgreS
 4. Si la aprueba, el sistema libera el hito en el escrow y registra el hash y el monto.
 5. El monto liberado aparece en la campaña y en la vista del donador (con la foto de evidencia).
 6. Si era el último hito, la campaña pasa a "Completada".
+7. Si RS rechaza definitivamente la evidencia después de las correcciones, puede cancelar la campaña (UC-06). El hito no se reemplaza.
 
 **UC-05 Consultar transparencia (cubre RF-37 a RF-41)**
 
 1. El donador revisa sus aportes, el estado de cada hito y su evidencia.
 2. Cualquier visitante consulta la página pública de la campaña (recibido, liberado, pendiente).
 3. RS consulta el seguimiento de todas las donaciones por campaña y por donador.
+
+**UC-06 Cancelar campaña y destinar fondos no liberados (cubre RF-49, RF-50)**
+
+1. RS cancela la campaña con motivo: por plazo vencido sin alcanzar la meta, por detención durante la ejecución o por rechazo definitivo de una evidencia.
+2. El sistema cambia el estado a "Cancelada" y registra el motivo. Los hitos ya liberados no cambian.
+3. RS transfiere los fondos no liberados del escrow al Fondo de RS, firmando desde su wallet como resolutor de disputas.
+4. RS registra el hash de la transferencia. El sistema lo guarda en el registro de auditoría.
+5. La vista del donador y la página pública de transparencia muestran que los fondos no liberados pasaron al Fondo de RS, con el hash.
 
 ### 6.2 Estados de campaña y transiciones
 
@@ -330,7 +347,7 @@ Los estados del flujo de revisión son **Borrador, Subida, En revisión, Rechaza
 | Publicada | Propuesto | Visible a donadores; acepta aportes hasta alcanzar la meta o vencer el plazo de financiación fijado por RS (propuesto). | Publicada → En ejecución; Publicada → Cancelada | Sistema (meta alcanzada); sistema al detectar plazo vencido sin alcanzar la meta (solo cambia el estado) |
 | En ejecución | Propuesto | Meta de financiación alcanzada; hitos en curso según el cronograma establecido. | En ejecución → Completada; En ejecución → Cancelada | Sistema (todos los hitos liberados); RS o Admin (detiene la campaña, para Cancelada) |
 | Completada | Propuesto | Todos los hitos liberados. | Ninguna (final) | No aplica |
-| Cancelada | Propuesto | Campaña detenida: el plazo de financiación venció sin alcanzar la meta, o RS o Admin la detuvo durante la ejecución. Los reembolsos a donantes los ejecuta RS firmando desde su wallet como resolutor de disputas del escrow (propuesto; consistente con RNF-04). | Publicada → Cancelada; En ejecución → Cancelada | Sistema al detectar plazo vencido sin alcanzar la meta (solo cambia el estado); RS o Admin (campaña en ejecución detenida) |
+| Cancelada | Propuesto | Campaña detenida, con motivo registrado: el plazo de financiación venció sin alcanzar la meta, RS o Admin la detuvo durante la ejecución, o RS la canceló tras el rechazo definitivo de una evidencia (RF-49). Los fondos no liberados no se devuelven a los donadores: pasan al Fondo de RS, que RS transfiere firmando desde su wallet como resolutor de disputas del escrow (propuesto; consistente con RNF-04). Los fondos ya liberados a hitos aprobados no se afectan. | Publicada → Cancelada; En ejecución → Cancelada | Sistema al detectar plazo vencido sin alcanzar la meta (solo cambia el estado); RS (cancela tras rechazo definitivo de evidencia); RS o Admin (campaña en ejecución detenida) |
 
 **Nota de implementación (propuesto):** el código actual (`src/lib/dominio/campanas.ts`) usa "corregida" como devolución y "rechazada" como estado final; debe migrarse a este modelo.
 
@@ -390,6 +407,8 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | Autonomía | RF-46 Exportar propuesta de campaña en PDF | — | V | C | — | — |
 | Autonomía | RF-47 Vista financiera simple del grupo | V | V | V | — | — |
 | Autonomía | RF-48 Diagnóstico inicial del grupo | V | G | V | — | — |
+| Cancelación | RF-49 Destino de fondos no liberados | V | G | V | V | V |
+| Cancelación | RF-50 Registrar transferencia al Fondo de RS | V | G | — | — | V |
 
 ---
 
@@ -414,7 +433,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 ## 9. Preguntas abiertas
 
 1. **Meta y presupuesto:** ¿son el mismo monto o la meta puede ser mayor que el presupuesto (por ejemplo, con margen para imprevistos)?
-2. **Hito o evidencia rechazada definitivamente:** ¿qué procedimiento aplica si RS no acepta la evidencia de un hito después de las correcciones? ¿Se abre una disputa, se reemplaza el hito o se reembolsan fondos? Esta decisión no quedó especificada en el comentario del issue #27.
+2. **Hito o evidencia rechazada definitivamente:** ¿qué procedimiento aplica si RS no acepta la evidencia de un hito después de las correcciones? ¿Se abre una disputa, se reemplaza el hito o se reembolsan fondos? **Resuelta en v0.4:** el grupo puede volver a enviar evidencia para el hito. Si RS la rechaza definitivamente, RS puede cancelar la campaña (estado "Cancelada", con motivo registrado). Los hitos no se reemplazan y no se abre disputa por este motivo, porque el escrow multi-release fija sus hitos al crearse (RF-49, UC-06).
 3. **Trustline y AUTH_REQUIRED:** con AUTH_REQUIRED, el grupo debe crear la trustline y RS debe autorizarla antes de recibir el sello. ¿Es aceptable este paso manual en la demo? Validar en la documentación de Stellar.
 4. **CLAWBACK:** en Stellar, la revocación suele requerir que la cuenta emisora también tenga AUTH_REVOCABLE. Validar si esa bandera es necesaria además de CLAWBACK.
 5. **Certificado del Sello:** ¿el certificado es un PDF generado por la plataforma o solo la página de verificación?
@@ -430,7 +449,10 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 15. ¿La lista de líneas temáticas y ODS es fija o configurable? Se sugiere configurable, ver RF-06.
 16. El mensaje de autonomía de la presentación contrasta con RS como aprobador: ¿qué acciones pueden pasar al grupo sin aprobación de RS?
 17. La presentación llama "Plataforma Digital RENOVA" a la plataforma y este SRS usa "Renova" para el programa: ¿se unifica el nombre?
-18. **Cancelación en ejecución:** si una campaña en ejecución se cancela, ¿qué política de reembolso aplica a los fondos no liberados?
+18. **Cancelación en ejecución:** si una campaña en ejecución se cancela, ¿qué política de reembolso aplica a los fondos no liberados? **Resuelta en v0.4:** los fondos no liberados no se devuelven a los donadores. Pasan al Fondo de RS para financiar otras campañas, y los donadores son informados antes de aportar y al cancelarse la campaña (RF-49). Esto aplica también al vencer el plazo sin alcanzar la meta. Los fondos ya liberados a hitos aprobados no se afectan.
+19. **Wallet del Fondo de RS (nueva en v0.4):** ¿el Fondo de RS vive en la wallet de RS o en una wallet dedicada? Por defecto: una wallet dedicada que RS crea y anuncia públicamente.
+
+> **Nota (v0.4):** el tratamiento legal y tributario de retener donaciones no reembolsadas en el Fondo de RS debe confirmarse con la fundación. Este SRS no constituye asesoría legal.
 
 ---
 
@@ -442,5 +464,6 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 | 0.2 | Alineación con la presentación institucional (RF-43 a RF-48, sección 2.5, preguntas 12 a 17). |
 | 0.3 | Decisiones del issue #27 (PR #35 de BAKEKI) y correcciones de revisión: estado Descartada, plazo fijado por RS, reembolso ejecutado por RS, ajuste de redondeo, coherencia de UC-02 y matriz. |
 | 0.3.1 | RF-26 y definiciones alineadas con el código: la tasa COP/USD (ingresada por el administrador) se congela al aprobar la campaña, al crear el escrow, no al publicar; el plazo de financiación sigue fijándolo RS al publicar. |
+| 0.4 | Evidencia rechazada definitivamente: RS puede cancelar la campaña, sin reemplazo de hitos ni disputa (pregunta 2 resuelta). Fondos no liberados: no se devuelven a donadores; pasan al Fondo de RS, con aviso previo y notificación (pregunta 18 resuelta; nueva pregunta 19). Nuevos RF-49 y RF-50, término Fondo de RS, UC-06, matriz y estado Cancelada actualizados. |
 
 *Fin del documento.*
