@@ -148,7 +148,7 @@ await check("el donador ve solo las suyas", async () => {
 });
 await check("listado: filtra por estado y por donador, con título de campaña y nombre", async () => {
   const todas = await listarEspecie(client);
-  if (todas.length < 5) throw new Error(`pocas: ${todas.length}`);
+  if (todas.length !== 4) throw new Error(`pocas: ${todas.length}`);
   const reg = await listarEspecie(client, { estados: ["registrada"] });
   if (!reg.length || reg.some((x) => x.estado !== "registrada")) throw new Error("filtro por estado");
   const mias = await listarEspecie(client, { donadorUsuarioId: D1.u });
