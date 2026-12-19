@@ -11,7 +11,10 @@
     "db:seed": "node scripts/seed.mjs",
     "db:test": "node scripts/test-db.mjs",
     "test:auth": "node scripts/test-auth.mjs",
-    "test:stellar": "node scripts/test-stellar.mjs"
+    "test:stellar": "node scripts/test-stellar.mjs",
+    "test:cursos": "node scripts/test-cursos.mjs",
+    "test:campanas": "node scripts/test-campanas.mjs",
+    "test:habilitacion": "node scripts/test-habilitacion.mjs"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.8.0",

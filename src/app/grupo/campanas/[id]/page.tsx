@@ -1,0 +1,59 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { requireRole } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { ESTADOS_EDITABLES, type Estado } from "@/lib/dominio/campanas";
+import FormularioCampana from "../FormularioCampana";
+import { Badge } from "../comun";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function Contenido({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
+  const u = await requireRole("grupo");
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const c = (await db().query(
+    "SELECT c.* FROM campana c JOIN grupo g ON g.id = c.grupo_id WHERE c.id = $1 AND g.usuario_id = $2", [id, u.id],
+  )).rows[0];
+  if (!c) notFound();
+  const ent = (await db().query("SELECT descripcion FROM entregable WHERE campana_id=$1 ORDER BY id", [id])).rows;
+  const hit = (await db().query("SELECT descripcion, monto FROM hito WHERE campana_id=$1 ORDER BY orden", [id])).rows;
+  const hist = (await db().query("SELECT estado_anterior, estado_nuevo, comentario, fecha FROM historial_estado WHERE campana_id=$1 ORDER BY fecha DESC", [id])).rows;
+  const obs = c.estado === "corregida" ? hist.find((h) => h.estado_nuevo === "corregida" && h.comentario) : null;
+  const editable = ESTADOS_EDITABLES.includes(c.estado as Estado);
+
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
+      <div className="flex items-center gap-3"><h1 className="text-3xl font-bold">{c.titulo}</h1><Badge estado={c.estado} /></div>
+      {obs && (
+        <section className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900">
+          <p className="font-medium">Observaciones de Renova</p>
+          <p className="mt-1 whitespace-pre-wrap">{obs.comentario}</p>
+          <p className="mt-2 text-xs">Corrige la campaña y vuelve a enviarla a revisión.</p>
+        </section>
+      )}
+      <FormularioCampana
+        soloLectura={!editable}
+        inicial={{
+          id, titulo: c.titulo, descripcion: c.descripcion ?? "", meta: String(Number(c.meta)), presupuesto: String(Number(c.presupuesto)),
+          entregables: ent.length ? ent.map((e) => e.descripcion) : [""],
+          hitos: hit.length ? hit.map((h) => ({ descripcion: h.descripcion, monto: String(Number(h.monto)) })) : [{ descripcion: "", monto: "" }],
+        }}
+      />
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold">Historial</h2>
+        <ul className="mt-2 space-y-1 text-sm text-slate-600">
+          {hist.map((h, i) => (
+            <li key={i}>{new Date(h.fecha).toLocaleString("es-CO")}: {h.estado_anterior ?? "—"} → {h.estado_nuevo}{h.comentario ? ` (${h.comentario})` : ""}</li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+}

@@ -1,0 +1,95 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Inicial = { id?: string; titulo: string; descripcion: string; meta: string; presupuesto: string; entregables: string[]; hitos: { descripcion: string; monto: string }[] };
+const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
+
+export default function FormularioCampana({ inicial, soloLectura }: { inicial: Inicial; soloLectura: boolean }) {
+  const router = useRouter();
+  const [f, setF] = useState<Inicial>(inicial);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const suma = f.hitos.reduce((a, h) => a + (Number(h.monto) || 0), 0);
+  const pres = Number(f.presupuesto) || 0;
+  const dif = pres - suma;
+
+  async function enviar(enviarRev: boolean) {
+    setError(null);
+    setOcupado(true);
+    try {
+      const r = await fetch("/api/campanas/guardar", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          id: f.id,
+          enviar: enviarRev,
+          datos: {
+            titulo: f.titulo, descripcion: f.descripcion, meta: Number(f.meta), presupuesto: Number(f.presupuesto),
+            entregables: f.entregables, hitos: f.hitos.map((h) => ({ descripcion: h.descripcion, monto: Number(h.monto) })),
+          },
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok) { setError(j.error ?? "No se pudo guardar."); return; }
+      router.push("/grupo/campanas");
+      router.refresh();
+    } catch {
+      setError("Error de red. Intenta de nuevo.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const campo = "w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-50";
+  return (
+    <form onSubmit={(e) => e.preventDefault()} className="mt-6 space-y-5">
+      <label className="block"><span className="text-sm font-medium">Título</span>
+        <input className={campo} disabled={soloLectura} maxLength={200} value={f.titulo} onChange={(e) => setF({ ...f, titulo: e.target.value })} /></label>
+      <label className="block"><span className="text-sm font-medium">Descripción</span>
+        <textarea className={campo} rows={4} disabled={soloLectura} maxLength={5000} value={f.descripcion} onChange={(e) => setF({ ...f, descripcion: e.target.value })} /></label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block"><span className="text-sm font-medium">Meta (unidades o personas beneficiadas)</span>
+          <input type="number" min={1} className={campo} disabled={soloLectura} value={f.meta} onChange={(e) => setF({ ...f, meta: e.target.value })} /></label>
+        <label className="block"><span className="text-sm font-medium">Presupuesto total (COP)</span>
+          <input type="number" min={1} className={campo} disabled={soloLectura} value={f.presupuesto} onChange={(e) => setF({ ...f, presupuesto: e.target.value })} /></label>
+      </div>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Entregables</legend>
+        {f.entregables.map((d, i) => (
+          <div key={i} className="flex gap-2">
+            <input className={campo} disabled={soloLectura} maxLength={500} value={d} placeholder="Ej. Informe final con fotos" onChange={(e) => setF({ ...f, entregables: f.entregables.map((x, k) => (k === i ? e.target.value : x)) })} />
+            {!soloLectura && <button type="button" className="rounded-lg border px-3 text-red-700" onClick={() => setF({ ...f, entregables: f.entregables.filter((_, k) => k !== i) })}>Quitar</button>}
+          </div>
+        ))}
+        {!soloLectura && <button type="button" className="text-sm text-emerald-700 underline" onClick={() => setF({ ...f, entregables: [...f.entregables, ""] })}>+ Agregar entregable</button>}
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Hitos de pago</legend>
+        <p className="text-xs text-slate-500">La suma de los hitos debe ser igual al presupuesto. Ejemplo: {cop(500000)} + {cop(250000)} + {cop(250000)} = {cop(1000000)}.</p>
+        {f.hitos.map((h, i) => (
+          <div key={i} className="flex gap-2">
+            <input className={campo} disabled={soloLectura} maxLength={500} value={h.descripcion} placeholder={`Hito ${i + 1}: descripción`} onChange={(e) => setF({ ...f, hitos: f.hitos.map((x, k) => (k === i ? { ...x, descripcion: e.target.value } : x)) })} />
+            <input type="number" min={1} className={`${campo} w-40`} disabled={soloLectura} value={h.monto} placeholder="Monto" onChange={(e) => setF({ ...f, hitos: f.hitos.map((x, k) => (k === i ? { ...x, monto: e.target.value } : x)) })} />
+            {!soloLectura && <button type="button" className="rounded-lg border px-3 text-red-700" onClick={() => setF({ ...f, hitos: f.hitos.filter((_, k) => k !== i) })}>Quitar</button>}
+          </div>
+        ))}
+        {!soloLectura && <button type="button" className="text-sm text-emerald-700 underline" onClick={() => setF({ ...f, hitos: [...f.hitos, { descripcion: "", monto: "" }] })}>+ Agregar hito</button>}
+        <p className={`text-sm font-medium ${dif === 0 && pres > 0 ? "text-emerald-700" : "text-amber-700"}`}>
+          Suma de hitos: {cop(suma)} de {cop(pres)}
+          {pres > 0 && dif !== 0 && (dif > 0 ? ` (faltan ${cop(dif)})` : ` (sobran ${cop(-dif)})`)}
+        </p>
+      </fieldset>
+
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {!soloLectura && (
+        <div className="flex flex-wrap gap-3">
+          <button type="button" disabled={ocupado} onClick={() => enviar(false)} className="rounded-lg border border-slate-300 px-5 py-2.5 font-medium hover:bg-slate-50 disabled:opacity-50">Guardar borrador</button>
+          <button type="button" disabled={ocupado} onClick={() => enviar(true)} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">Subir y enviar a revisión</button>
+        </div>
+      )}
+    </form>
+  );
+}

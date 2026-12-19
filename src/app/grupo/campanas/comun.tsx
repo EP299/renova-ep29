@@ -1,0 +1,20 @@
+export const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");
+
+const COLORES: Record<string, string> = {
+  borrador: "bg-slate-100 text-slate-700",
+  subida: "bg-blue-100 text-blue-800",
+  en_revision: "bg-amber-100 text-amber-800",
+  corregida: "bg-orange-100 text-orange-800",
+  aprobada: "bg-emerald-100 text-emerald-800",
+  rechazada: "bg-red-100 text-red-800",
+};
+const NOMBRES: Record<string, string> = {
+  borrador: "Borrador", subida: "Subida", en_revision: "En revisión", corregida: "Devuelta con observaciones",
+  aprobada: "Aprobada", rechazada: "Rechazada", publicada: "Publicada", en_ejecucion: "En ejecución",
+  completada: "Completada", cancelada: "Cancelada",
+};
+export const nombreEstado = (e: string) => NOMBRES[e] ?? e;
+
+export function Badge({ estado }: { estado: string }) {
+  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${COLORES[estado] ?? "bg-slate-100 text-slate-700"}`}>{nombreEstado(estado)}</span>;
+}

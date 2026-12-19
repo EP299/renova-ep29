@@ -1,11 +1,18 @@
 import { Suspense } from "react";
 import Pendiente from "@/components/Pendiente";
+import Acciones from "@/components/Acciones";
+import { ACCIONES_GRUPO } from "@/lib/acciones";
 import { requireRole } from "@/lib/auth/session";
 import { ROLES } from "@/lib/roles";
 
 async function Contenido() {
   const u = await requireRole("grupo");
-  return <Pendiente titulo={`Hola, ${u.nombre}`} detalle={ROLES.grupo.detalle} />;
+  return (
+    <>
+      <Pendiente aviso={false} titulo={`Hola, ${u.nombre}`} detalle={ROLES.grupo.detalle} />
+      <Acciones acciones={ACCIONES_GRUPO} />
+    </>
+  );
 }
 
 export default function Page() {
