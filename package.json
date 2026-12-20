@@ -29,8 +29,8 @@
     "test:ancla:testnet": "node scripts/test-ancla-testnet.mjs",
     "test:privacidad": "node scripts/test-privacidad.mjs",
     "test:seguimiento": "node scripts/test-seguimiento.mjs",
-    "test:seguridad": "node scripts/test-seguridad.mjs",
     "test:parametros": "node scripts/test-parametros.mjs",
+    "test:seguridad": "node scripts/test-seguridad.mjs",
     "test:transparencia": "node scripts/test-transparencia.mjs"
   },
   "dependencies": {
