@@ -5,10 +5,16 @@ import Acciones from "@/components/Acciones";
 import { ACCIONES_DONADOR } from "@/lib/acciones";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/session";
+import { textoCop } from "@/lib/cop";
 import { proyectosDelDonador } from "@/lib/dominio/aportes";
 import Portada from "./Portada";
 
 const monto = (n: number, m: string) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} ${m}`;
+
+const cop = (usdc: number, tasa: number | null) => {
+  const t = textoCop(usdc, tasa);
+  return t ? <span className="text-slate-500"> ({t})</span> : null;
+};
 
 async function Contenido() {
   await connection();
@@ -32,7 +38,7 @@ async function Contenido() {
                 <div className="p-4">
                   <h2 className="font-semibold">{p.titulo}</h2>
                   <p className="mt-1 text-sm text-slate-600">
-                    Aportaste <span className="font-medium text-emerald-700">{monto(p.aportado, "USDC")}</span> · meta {monto(p.meta, p.moneda)}
+                    Aportaste <span className="font-medium text-emerald-700">{monto(p.aportado, "USDC")}</span>{cop(p.aportado, p.tasa)} · meta {monto(p.meta, p.moneda)}
                   </p>
                 </div>
               </Link>

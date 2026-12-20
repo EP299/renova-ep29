@@ -13,6 +13,8 @@ export type ProyectoApoyado = {
   /** Meta en `moneda` (USDC si la campaña tiene tasa congelada; si no, COP). */
   meta: number;
   moneda: Moneda;
+  /** COP por 1 USDC congelada en la campaña; null si no tiene. */
+  tasa: number | null;
   /** Siempre en USDC. */
   aportado: number;
 };
@@ -33,6 +35,7 @@ export type DetalleProyecto = {
   descripcion: string | null;
   meta: number;
   moneda: Moneda;
+  tasa: number | null;
   aportes: { monto: number; tx_hash: string; fecha: Date; anonimo: boolean }[];
   hitos: HitoDonador[];
 };
@@ -70,6 +73,7 @@ export async function proyectosDelDonador(ex: Ejecutor, usuarioId: string): Prom
       linea: f.linea as string | null,
       meta: usdc ?? meta,
       moneda: usdc != null ? "USDC" : "COP",
+      tasa: usdc != null ? tasaDe(f.tasa) : null,
       aportado: Number(f.aportado),
     };
   });
@@ -122,6 +126,7 @@ export async function detalleDelDonador(ex: Ejecutor, usuarioId: string, campana
     descripcion: c.descripcion as string | null,
     meta: conv(Number(c.meta)),
     moneda,
+    tasa: moneda === "USDC" ? tasa : null,
     aportes: aportes.map((a) => ({ monto: Number(a.monto_usdc), tx_hash: a.tx_hash as string, fecha: a.fecha as Date, anonimo: a.anonimo as boolean })),
     hitos: hitos.map((h) => {
       const monto = Number(h.monto);

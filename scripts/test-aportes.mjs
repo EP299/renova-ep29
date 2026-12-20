@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
 import { aUsdc, atribuirHito, proyectosDelDonador, detalleDelDonador } from "../src/lib/dominio/aportes.ts";
+import { usdcACop, textoCop } from "../src/lib/cop.ts";
 
 const db = new PGlite();
 const client = {
@@ -180,6 +181,27 @@ await check("dos aportes confirmados en una campaña se suman", async () => {
   eq(ps.length, 1, "un proyecto");
   eq(ps[0].aportado, 50, "aportado");
   eq((await detalleDelDonador(client, D.u, C6.id)).aportes.length, 2, "aportes");
+});
+
+await check("usdcACop/textoCop: equivalente con tasa y nada sin tasa válida", async () => {
+  eq(usdcACop(25, 4000), 100000, "25 USDC a 4000");
+  eq(usdcACop(25, null), null, "null");
+  eq(usdcACop(25, 0), null, "0");
+  eq(textoCop(25, 4000), "≈ $100.000 COP", "texto");
+  eq(textoCop(0.5, 4123.4567), "≈ $2.062 COP", "redondeo");
+  eq(textoCop(25, undefined), null, "sin tasa");
+});
+await check("tasa expuesta en listado y detalle solo si la campaña la tiene", async () => {
+  const D = await donador("Donante F");
+  const Ct = await campana("Con tasa F", 4000);
+  const Cs = await campana("Sin tasa F", null);
+  await aporte(Ct.id, D.d, 25);
+  await aporte(Cs.id, D.d, 25);
+  const ps = await proyectosDelDonador(client, D.u);
+  eq(ps.find((p) => p.id === Ct.id).tasa, 4000, "listado con tasa");
+  eq(ps.find((p) => p.id === Cs.id).tasa, null, "listado sin tasa");
+  eq((await detalleDelDonador(client, D.u, Ct.id)).tasa, 4000, "detalle con tasa");
+  eq((await detalleDelDonador(client, D.u, Cs.id)).tasa, null, "detalle sin tasa");
 });
 
 let fallos = 0;
