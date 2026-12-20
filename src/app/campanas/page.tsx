@@ -22,7 +22,7 @@ async function Contenido() {
           const pct = Math.min(100, Math.round((fondeos[i] / Number(c.presupuesto)) * 100));
           return (
             <li key={c.id}>
-              <Link href={`/campanas/${c.id}`} className="block overflow-hidden rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-slate-50">
+              <Link href={`/campanas/${c.id}`} className="block overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm transition hover:border-emerald-500 hover:shadow-md">
                 <Portada id={c.portada_id} nombre={c.titulo} className="aspect-[16/9] w-full" />
                 <div className="p-5">
                 <div className="flex items-start justify-between gap-2">

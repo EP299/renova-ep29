@@ -27,7 +27,7 @@ async function Menu() {
   const u = await getUsuario().catch(() => null);
   return (
     <>
-      <Link href={u ? ROLES[u.rol].path : "/"} className="shrink-0 text-lg font-bold text-emerald-700">Renova</Link>
+      <Link href={u ? ROLES[u.rol].path : "/"} className="shrink-0 font-display text-2xl font-bold text-emerald-800">Renova</Link>
       <div className={`order-last w-full min-w-0 ${u?.rol === "rs" ? "xl:order-none xl:w-auto xl:flex-1" : "sm:order-none sm:w-auto sm:flex-1"}`}>
         <NavRol enlaces={u ? NAV_ROL[u.rol] : NAV_PUBLICA} etiqueta={u ? `Menú de ${ROLES[u.rol].titulo}` : "Principal"} />
       </div>
@@ -37,8 +37,8 @@ async function Menu() {
 
 export default function Header() {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 print:hidden border-b border-slate-200 px-4 py-2 sm:px-6 sm:py-3">
-      <Suspense fallback={<Link href="/" className="shrink-0 text-lg font-bold text-emerald-700">Renova</Link>}>
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 print:hidden border-b border-emerald-100 bg-white px-4 py-2 sm:px-6 sm:py-3">
+      <Suspense fallback={<Link href="/" className="shrink-0 font-display text-2xl font-bold text-emerald-800">Renova</Link>}>
         <Menu />
       </Suspense>
       <Suspense fallback={<span className="h-6" />}>
