@@ -183,6 +183,7 @@ export async function cambiarEstado(
     const u = await db.query("UPDATE campana SET estado=$2 WHERE id=$1 AND estado=$3 RETURNING id", [campanaId, nuevo, actual]);
     if (!u.rows[0]) throw new ErrorDominio("La campaña cambió de estado; recarga e intenta de nuevo.");
     await db.query("INSERT INTO historial_estado (campana_id, estado_anterior, estado_nuevo, comentario, usuario_id) VALUES ($1,$2,$3,$4,$5)", [campanaId, actual, nuevo, com || null, usuarioId]);
+    await db.query("INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, $2, 'campana', $3)", [usuarioId, `campana:${nuevo}`, campanaId]);
   });
 }
 
@@ -228,6 +229,7 @@ export async function publicarCampana(db: Ejecutor, campanaId: string, rsUsuario
     );
     if (!u.rows[0]) throw new ErrorDominio("La campaña cambió de estado; recarga e intenta de nuevo.");
     await db.query("INSERT INTO historial_estado (campana_id, estado_anterior, estado_nuevo, comentario, usuario_id) VALUES ($1,'aprobada','publicada',NULL,$2)", [campanaId, rsUsuarioId]);
+    await db.query("INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, 'campana:publicada', 'campana', $2)", [rsUsuarioId, campanaId]);
   });
 }
 

@@ -64,6 +64,11 @@ await check("aprobar → hito aprobado", async () => {
   const h = (await pg.query("SELECT aprobado_por FROM hito WHERE id=$1", [h1.id])).rows[0];
   if (h.aprobado_por !== rs.id) throw new Error("aprobado_por");
 });
+await check("la bitácora registra el rechazo y la aprobación de la evidencia con el revisor", async () => {
+  const a = (await pg.query("SELECT accion, usuario_id FROM auditoria WHERE entidad = 'hito' AND entidad_id = $1 AND accion LIKE 'evidencia:%' ORDER BY fecha, accion", [h1.id])).rows;
+  if (a.length !== 2 || !a.every((x) => x.usuario_id === rs.id)) throw new Error(JSON.stringify(a));
+  if (!a.some((x) => x.accion === "evidencia:rechazada") || !a.some((x) => x.accion === "evidencia:aprobada")) throw new Error("acciones " + JSON.stringify(a));
+});
 await rechaza("hito aprobado no admite más evidencia", () => registrarEvidencia(client, ev(h1.id, u1.id)), /ya fue aprobado/);
 await rechaza("no se revisa dos veces", () => revisarHito(client, h1.id, "aprobar", rs.id), /pendiente de revisión/);
 
