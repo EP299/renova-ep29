@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { seedDemo } from "./demo.mjs";
+import { seedDemoSimulado } from "./demo-simulado.mjs";
 
 const MIGRATIONS_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -134,6 +135,7 @@ export async function seed(client, opts = {}) {
         }
       }
       resumenDemo = await seedDemo(client, { env, warn, rsId });
+      if (opts.simulado) resumenDemo.simulado = await seedDemoSimulado(client, { env, warn, rsId });
     }
     await client.query("COMMIT");
     return resumenDemo;
