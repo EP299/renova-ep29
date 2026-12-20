@@ -13,6 +13,8 @@ import {
   AuthClawbackEnabledFlag,
   BASE_FEE,
   type xdr,
+  type Transaction,
+  type FeeBumpTransaction,
 } from "@stellar/stellar-sdk";
 
 // ---------- Configuración ----------
@@ -151,7 +153,21 @@ export async function buildRevocarSello(issuer: string, groupWallet: string): Pr
 }
 
 // ---------- Envío ----------
-export async function enviarTransaccion(signedXdr: string): Promise<{ hash: string; ledger: number }> {
+/** Lo mínimo que se usa del servidor Horizon; permite probar el reintento sin red. */
+export type ServidorEnvio = {
+  submitTransaction(tx: Transaction | FeeBumpTransaction): Promise<{ hash: string; ledger: number }>;
+  transactions(): { transaction(hash: string): { call(): Promise<{ successful?: boolean; ledger?: number }> } };
+};
+
+/**
+ * Envía el XDR firmado. Es idempotente (RNF-12): si el envío falla (corte, tiempo agotado o "secuencia
+ * desactualizada" porque ya se había aplicado), consulta a Horizon por el hash; si la transacción ya
+ * está en la red con éxito, devuelve ese resultado en vez de un error. Así reintentar nunca duplica.
+ */
+export async function enviarTransaccion(
+  signedXdr: string,
+  servidor: ServidorEnvio = getServer() as unknown as ServidorEnvio,
+): Promise<{ hash: string; ledger: number }> {
   let tx;
   try {
     tx = TransactionBuilder.fromXDR(signedXdr, NETWORK_PASSPHRASE);
@@ -159,9 +175,16 @@ export async function enviarTransaccion(signedXdr: string): Promise<{ hash: stri
     throw new Error("El XDR firmado no es válido.");
   }
   try {
-    const r = await getServer().submitTransaction(tx);
+    const r = await servidor.submitTransaction(tx);
     return { hash: r.hash, ledger: r.ledger };
   } catch (e) {
+    const hash = Buffer.from(tx.hash()).toString("hex");
+    try {
+      const previa = await servidor.transactions().transaction(hash).call();
+      if (previa?.successful === true) return { hash, ledger: Number(previa.ledger ?? 0) };
+    } catch {
+      // 404 (no está en la red) o Horizon no responde: se informa el error original.
+    }
     throw new Error(mensajeError(e));
   }
 }

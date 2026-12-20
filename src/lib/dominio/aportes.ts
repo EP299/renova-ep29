@@ -150,3 +150,36 @@ export async function detalleDelDonador(ex: Ejecutor, usuarioId: string, campana
     }),
   };
 }
+
+// ---- Aportes que aún no están confirmados (RNF-12) ----
+
+export type AporteEnProceso = {
+  id: string;
+  campanaId: string;
+  campana: string;
+  monto: number;
+  estado: "pendiente" | "fallido";
+  fecha: Date;
+  txHash: string;
+};
+
+/**
+ * Aportes del donador que no están confirmados: 'pendiente' (se está esperando a la red) y 'fallido'
+ * (la red lo rechazó; no se cobró). Solo los del propio donador. Los fallidos más viejos de 7 días no se muestran.
+ */
+export async function aportesEnProceso(ex: Ejecutor, usuarioId: string, ahora: Date = new Date()): Promise<AporteEnProceso[]> {
+  const r = await ex.query(
+    `SELECT a.id, a.campana_id, c.titulo, a.monto_usdc, a.estado, a.fecha, a.tx_hash
+       FROM aporte a
+       JOIN donador d ON d.id = a.donador_id
+       JOIN campana c ON c.id = a.campana_id
+      WHERE d.usuario_id = $1
+        AND (a.estado = 'pendiente' OR (a.estado = 'fallido' AND a.fecha > $2::timestamptz - interval '7 days'))
+      ORDER BY a.fecha DESC`,
+    [usuarioId, ahora.toISOString()],
+  );
+  return r.rows.map((f) => ({
+    id: f.id as string, campanaId: f.campana_id as string, campana: f.titulo as string,
+    monto: Number(f.monto_usdc), estado: f.estado as "pendiente" | "fallido", fecha: f.fecha as Date, txHash: f.tx_hash as string,
+  }));
+}

@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
-import { aUsdc, atribuirHito, proyectosDelDonador, detalleDelDonador } from "../src/lib/dominio/aportes.ts";
+import { aUsdc, atribuirHito, proyectosDelDonador, detalleDelDonador, aportesEnProceso } from "../src/lib/dominio/aportes.ts";
 import { usdcACop, textoCop } from "../src/lib/cop.ts";
 
 const db = new PGlite();
@@ -202,6 +202,24 @@ await check("tasa expuesta en listado y detalle solo si la campaña la tiene", a
   eq(ps.find((p) => p.id === Cs.id).tasa, null, "listado sin tasa");
   eq((await detalleDelDonador(client, D.u, Ct.id)).tasa, 4000, "detalle con tasa");
   eq((await detalleDelDonador(client, D.u, Cs.id)).tasa, null, "detalle sin tasa");
+});
+
+await check("aportesEnProceso: pendientes y fallidos recientes, solo los propios", async () => {
+  const D = await donador("Donante G");
+  const E = await donador("Donante H");
+  const C = await campana("Con estados", 4000);
+  await aporte(C.id, D.d, 10, "confirmado");
+  await aporte(C.id, D.d, 20, "pendiente");
+  await aporte(C.id, D.d, 30, "fallido");
+  await aporte(C.id, E.d, 40, "pendiente");
+  const viejo = await aporte(C.id, D.d, 50, "fallido");
+  await db.query("UPDATE aporte SET fecha = now() - interval '10 days' WHERE id = $1", [viejo]);
+  const r = await aportesEnProceso(client, D.u);
+  eq(r.length, 2, "un pendiente y un fallido reciente (sin confirmados, sin ajenos, sin fallidos viejos)");
+  eq(r.filter((x) => x.estado === "pendiente").length, 1, "pendiente");
+  eq(r.filter((x) => x.estado === "fallido")[0].monto, 30, "fallido");
+  eq(r.every((x) => x.campana === "Con estados"), true, "campaña");
+  eq((await aportesEnProceso(client, E.u)).length, 1, "H solo ve el suyo");
 });
 
 let fallos = 0;
