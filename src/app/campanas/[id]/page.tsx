@@ -43,19 +43,25 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         {c.estado_habilitacion === "habilitado" && <> · <Link href={`/verificar?wallet=${encodeURIComponent(c.wallet)}`} className="text-emerald-700 underline">Verificar Sello Renova</Link></>}
       </p>
       <Etiquetas linea={c.linea_tematica} ods={c.ods} />
+      <nav aria-label="En esta página" className="mt-4 flex flex-wrap gap-2 text-sm">
+        {[["#avance", "Avance"], ["#entregables", "Entregables"], ["#hitos", "Hitos"]].map(([h, t]) => (
+          <a key={h} href={h} className="rounded-full border border-emerald-200 px-3 py-1 text-emerald-800 hover:bg-emerald-50">{t}</a>
+        ))}
+        <Link href={`/campanas/${c.id}/transparencia`} className="rounded-full border border-emerald-200 px-3 py-1 text-emerald-800 hover:bg-emerald-50">Transparencia →</Link>
+      </nav>
       <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-slate-600">Meta (personas o unidades)</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
         <dt className="text-slate-600">Presupuesto</dt><dd>{pesos(c.presupuesto)}{aUsdc(c.presupuesto, c.tasa_cop_usdc) && <span className="text-slate-600"> ≈ {aUsdc(c.presupuesto, c.tasa_cop_usdc)}</span>}</dd>
         {c.plazo_financiacion && <><dt className="text-slate-600">Plazo de financiación</dt><dd>{new Date(c.plazo_financiacion).toLocaleDateString("es-CO")}</dd></>}
       </dl>
-      <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+      <div id="avance" className="mt-4 scroll-mt-4 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-sm text-slate-600">{pesos(fondeado)} de {pesos(c.presupuesto)} ({pct}%)</p>
-      <h2 className="mt-6 text-lg font-semibold">Entregables</h2>
+      <h2 id="entregables" className="mt-6 scroll-mt-4 text-lg font-semibold">Entregables</h2>
       <ul className="list-disc pl-5 text-sm">{ent.map((e, i) => <li key={i}>{e.descripcion}</li>)}</ul>
-      <h2 className="mt-6 text-lg font-semibold">Hitos</h2>
+      <h2 id="hitos" className="mt-6 scroll-mt-4 text-lg font-semibold">Hitos</h2>
       <ol className="list-decimal pl-5 text-sm">{hit.map((h) => <li key={h.orden}>{h.descripcion}: {pesos(h.monto)}</li>)}</ol>
       {c.estado === "publicada" && (
         <p className="mt-8 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
