@@ -33,9 +33,9 @@ const admin = (await db.query("SELECT id FROM usuario WHERE rol = 'admin'")).row
 const valorDe = async (c) => (await db.query("SELECT valor FROM parametro WHERE clave=$1", [c])).rows[0]?.valor;
 const nAud = async () => (await db.query("SELECT count(*)::int n FROM auditoria")).rows[0].n;
 
-await check("listarParametros devuelve las 3 claves", async () => {
+await check("listarParametros devuelve las 5 claves", async () => {
   const l = await listarParametros(client);
-  eq(l.length, 3, "cantidad");
+  eq(l.length, 5, "cantidad");
 });
 await check("actualizar presupuesto_minimo y auditar", async () => {
   const antes = await nAud();
@@ -67,6 +67,14 @@ await check("valores inválidos rechazados sin cambios ni auditoría", async () 
   for (const [c, v] of malos) eq((await actualizarParametro(client, c, v, admin)).ok, false, `${c}=${v}`);
   eq(await valorDe("tasa_cop_usdc"), tasa, "tasa intacta");
   eq(await nAud(), antes, "auditoria");
+});
+await check("días de alerta: entero entre 1 y 365, con auditoría", async () => {
+  eq((await actualizarParametro(client, "dias_alerta_transito", "30", admin)).ok, true, "30 válido");
+  eq(await valorDe("dias_alerta_transito"), "30", "valor");
+  for (const mal of ["0", "366", "1.5", "-3", "abc", ""]) {
+    eq((await actualizarParametro(client, "dias_alerta_validada", mal, admin)).ok, false, `rechaza ${mal}`);
+  }
+  eq(await valorDe("dias_alerta_validada"), "15", "sin cambios");
 });
 await check("clave desconocida rechazada", async () => {
   const antes = await nAud();

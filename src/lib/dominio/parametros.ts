@@ -3,7 +3,7 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Ejecutor = { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, any>[] }> };
 
-export const CLAVES_PARAMETRO = ["presupuesto_minimo", "moneda_referencia", "tasa_cop_usdc"] as const;
+export const CLAVES_PARAMETRO = ["presupuesto_minimo", "moneda_referencia", "tasa_cop_usdc", "dias_alerta_transito", "dias_alerta_validada"] as const;
 export type ClaveParametro = (typeof CLAVES_PARAMETRO)[number];
 export type Parametro = { clave: ClaveParametro; valor: string };
 export type ResultadoParametro = { ok: true; valor: string } | { ok: false; error: string };
@@ -35,6 +35,13 @@ export function validarParametro(clave: string, valorCrudo: string): ResultadoPa
       const n = Number(valor);
       if (!(n > 0) || n > 100000) return { ok: false, error: "La tasa debe ser mayor que 0 y como máximo 100000." };
       return { ok: true, valor };
+    }
+    case "dias_alerta_transito":
+    case "dias_alerta_validada": {
+      if (!/^\d+$/.test(valor)) return { ok: false, error: "Los días deben ser un número entero." };
+      const n = Number(valor);
+      if (n < 1 || n > 365) return { ok: false, error: "Los días deben estar entre 1 y 365." };
+      return { ok: true, valor: String(n) };
     }
     case "moneda_referencia":
       if (valor !== "COP") return { ok: false, error: "La moneda de referencia solo puede ser COP." };

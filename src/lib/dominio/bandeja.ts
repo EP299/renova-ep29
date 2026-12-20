@@ -5,7 +5,7 @@ export type Pendiente = { clave: string; titulo: string; cantidad: number; href:
 
 export async function bandejaPendientes(ex: Consulta): Promise<Pendiente[]> {
   const n = async (sql: string) => Number((await ex.query(sql)).rows[0].n);
-  const [cursos, habilitaciones, revision, publicar, evidencias, liberar, donadores, certificados] = await Promise.all([
+  const [cursos, habilitaciones, revision, publicar, evidencias, liberar, donadores, certificados, demoradas] = await Promise.all([
     n("SELECT count(*) AS n FROM grupo WHERE estado_habilitacion = 'en_formacion'"),
     n("SELECT count(*) AS n FROM grupo WHERE estado_habilitacion = 'listo'"),
     n("SELECT count(*) AS n FROM campana WHERE estado IN ('en_revision','corregida')"),
@@ -16,6 +16,13 @@ export async function bandejaPendientes(ex: Consulta): Promise<Pendiente[]> {
     n("SELECT count(*) AS n FROM donador WHERE estado_verificacion = 'pendiente'"),
     n(`SELECT count(*) AS n FROM aporte a LEFT JOIN certificado_donacion cd ON cd.aporte_id = a.id
         WHERE a.estado = 'confirmado' AND cd.id IS NULL`),
+    // Donaciones en especie validadas o en tránsito sin movimiento por más días que el umbral (RF-57; 15 por defecto).
+    n(`SELECT count(*) AS n FROM donacion_especie de
+        WHERE de.estado IN ('validada','en_transito')
+          AND floor(extract(epoch FROM now() - COALESCE((SELECT max(m.fecha) FROM movimiento_custodia m WHERE m.donacion_id = de.id), de.creada_en)) / 86400)
+              > CASE WHEN de.estado = 'en_transito'
+                    THEN COALESCE((SELECT NULLIF(valor, '')::int FROM parametro WHERE clave = 'dias_alerta_transito'), 15)
+                    ELSE COALESCE((SELECT NULLIF(valor, '')::int FROM parametro WHERE clave = 'dias_alerta_validada'), 15) END`),
   ]);
   return [
     { clave: "cursos", titulo: "Grupos en formación (marcar cursos)", cantidad: cursos, href: "/rs/cursos" },
@@ -26,5 +33,6 @@ export async function bandejaPendientes(ex: Consulta): Promise<Pendiente[]> {
     { clave: "liberar", titulo: "Hitos aprobados por liberar", cantidad: liberar, href: "/rs/evidencias" },
     { clave: "donadores", titulo: "Donadores por verificar", cantidad: donadores, href: "/rs/donadores" },
     { clave: "certificados", titulo: "Certificados por emitir", cantidad: certificados, href: "/rs/certificados" },
+    { clave: "especie_demorada", titulo: "Donaciones en especie demoradas", cantidad: demoradas, href: "/rs/especie#demoradas" },
   ];
 }

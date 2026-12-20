@@ -61,7 +61,7 @@ await check("existen las 19 tablas", async () => {
   if (faltan.length) throw new Error(`faltan: ${faltan.join(", ")}`);
 });
 await check("3 cursos", async () => eq(await count("curso"), 3, "cursos"));
-await check("3 parametros", async () => eq(await count("parametro"), 3, "parametros"));
+await check("5 parametros (3 base + 2 umbrales de alerta de especie)", async () => eq(await count("parametro"), 5, "parametros"));
 await check("2 usuarios", async () => eq(await count("usuario"), 2, "usuarios"));
 
 await check("seed demo idempotente", async () => {

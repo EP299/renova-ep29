@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { ETIQUETA_ESPECIE, anclasDeDonacion, evidenciaRecepcion, listarEspecie, movimientos } from "@/lib/dominio/especie";
+import Link from "next/link";
+import { ETIQUETA_ESPECIE, anclasDeDonacion, donacionesDemoradas, evidenciaRecepcion, listarEspecie, movimientos } from "@/lib/dominio/especie";
 import { urlTx } from "@/lib/explorer";
 import AnclarEspecie from "@/components/especie/AnclarEspecie";
 import { urlLectura } from "@/lib/storage";
@@ -14,6 +15,7 @@ import Cargando from "@/components/Cargando";
 async function Contenido() {
   await connection();
   await requireRole("rs");
+  const demoradas = await donacionesDemoradas(db());
   const nuevas = await listarEspecie(db(), { estados: ["registrada"] });
   const todas = await listarEspecie(db());
   const porAceptar = todas.filter((d) => d.estado === "en_transito" && d.recepcionConfirmada);
@@ -29,6 +31,19 @@ async function Contenido() {
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <h1 className="text-3xl font-bold">Donaciones en especie</h1>
       <p className="mt-2 text-sm text-slate-600">Valida o rechaza lo que registran los donadores. El valor en especie es una estimación y no se suma a los aportes en USDC.</p>
+      {demoradas.length > 0 && (
+        <section id="demoradas" className="mt-8 rounded-xl border border-amber-300 bg-amber-50 p-5">
+          <h2 className="text-xl font-semibold text-amber-900">Demoradas ({demoradas.length})</h2>
+          <p className="mt-1 text-sm text-amber-900">Llevan más días sin avanzar que el umbral configurado. Puedes escribirle al donador o al grupo, o cancelarlas con motivo.</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {demoradas.map((d) => (
+              <li key={d.id}>
+                <span className="font-medium">{d.descripcion}</span> · {d.campanaTitulo} · {d.estado === "en_transito" ? "En tránsito" : "Validada"} hace {d.dias} días (umbral {d.umbral})
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h2 className="mt-8 text-xl font-semibold">Por revisar ({nuevas.length})</h2>
       {nuevas.length === 0 && <p className="mt-2 text-slate-600">No hay donaciones por revisar.</p>}
       <ul className="mt-4 space-y-4">
@@ -66,6 +81,7 @@ async function Contenido() {
                 <span className="font-medium">{d.descripcion}</span> · {d.campanaTitulo} · <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{ETIQUETA_ESPECIE[d.estado]}</span>
                 {d.valorValidado != null && <> · {d.valorValidado.toLocaleString("es-CO")} COP</>}
                 {d.motivo && <> · {d.motivo}</>}
+                {(d.estado === "entregada" || d.estado === "en_uso") && <> · <Link className="text-emerald-700 underline" href={`/donador/especie/${d.id}/constancia`}>Constancia</Link></>}
                 <LineaTiempo movimientos={tiempos.get(d.id) ?? []} />
                 {anclas.has(d.id) && (
                   <div className="mt-2 space-y-1 text-xs">
