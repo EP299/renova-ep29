@@ -24,8 +24,7 @@ async function Contenido() {
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
-      <Link href="/" className="text-sm text-emerald-700 hover:underline">← Inicio</Link>
-      <h1 className="mt-4 text-3xl font-bold">Hola, {u.nombre}</h1>
+      <h1 className="text-3xl font-bold">Hola, {u.nombre}</h1>
       <p className="mt-2 text-slate-600">Los proyectos que apoyas. Entra a cada uno para ver en qué se usó tu aporte.</p>
 
       {enProceso.length > 0 && (

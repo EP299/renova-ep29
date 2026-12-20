@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import LogoutButton from "@/components/auth/LogoutButton";
 import { getUsuario } from "@/lib/auth/session";
-import { ROLES } from "@/lib/roles";
+import NavRol from "@/components/NavRol";
+import { NAV_PUBLICA, NAV_ROL, ROLES } from "@/lib/roles";
 
 async function Usuario() {
   const u = await getUsuario().catch(() => null);
@@ -21,16 +22,25 @@ async function Usuario() {
   );
 }
 
+/** Con sesión: el logo lleva al panel del rol y el menú es el del rol. Sin sesión: menú público. */
+async function Menu() {
+  const u = await getUsuario().catch(() => null);
+  return (
+    <>
+      <Link href={u ? ROLES[u.rol].path : "/"} className="shrink-0 text-lg font-bold text-emerald-700">Renova</Link>
+      <div className={`order-last w-full min-w-0 ${u?.rol === "rs" ? "xl:order-none xl:w-auto xl:flex-1" : "sm:order-none sm:w-auto sm:flex-1"}`}>
+        <NavRol enlaces={u ? NAV_ROL[u.rol] : NAV_PUBLICA} etiqueta={u ? `Menú de ${ROLES[u.rol].titulo}` : "Principal"} />
+      </div>
+    </>
+  );
+}
+
 export default function Header() {
   return (
-    <header className="flex items-center justify-between gap-3 print:hidden border-b border-slate-200 px-4 py-3 sm:px-6">
-      <div className="flex min-w-0 items-center gap-4 sm:gap-6">
-        <Link href="/" className="shrink-0 text-lg font-bold text-emerald-700">Renova</Link>
-        <nav aria-label="Principal" className="flex items-center gap-3 text-sm text-slate-700 sm:gap-5">
-          <Link href="/campanas" className="py-2 hover:text-emerald-700 hover:underline">Campañas</Link>
-          <Link href="/verificar" className="py-2 hover:text-emerald-700 hover:underline">Verificar sello</Link>
-        </nav>
-      </div>
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 print:hidden border-b border-slate-200 px-4 py-2 sm:px-6 sm:py-3">
+      <Suspense fallback={<Link href="/" className="shrink-0 text-lg font-bold text-emerald-700">Renova</Link>}>
+        <Menu />
+      </Suspense>
       <Suspense fallback={<span className="h-6" />}>
         <Usuario />
       </Suspense>
