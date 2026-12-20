@@ -21,5 +21,5 @@ const NOMBRES: Record<string, string> = {
 export const nombreEstado = (e: string) => NOMBRES[e] ?? e;
 
 export function Badge({ estado }: { estado: string }) {
-  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${COLORES[estado] ?? "bg-slate-100 text-slate-700"}`}>{nombreEstado(estado)}</span>;
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${COLORES[estado] ?? "bg-slate-100 text-slate-700"}`}>{nombreEstado(estado)}</span>;
 }

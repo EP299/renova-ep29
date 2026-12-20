@@ -28,17 +28,17 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-slate-600">Meta (personas o unidades)</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
-        <dt className="text-slate-500">Presupuesto</dt><dd>{cop(c.presupuesto)}</dd>
+        <dt className="text-slate-600">Presupuesto</dt><dd>{cop(c.presupuesto)}</dd>
       </dl>
       <h2 className="mt-6 text-lg font-semibold">Entregables</h2>
       <ul className="list-disc pl-5 text-sm">{ent.map((e, i) => <li key={i}>{e.descripcion}</li>)}</ul>
       <h2 className="mt-6 text-lg font-semibold">Hitos</h2>
       <ol className="list-decimal pl-5 text-sm">{hit.map((h) => <li key={h.orden}>{h.descripcion}: {cop(h.monto)}</li>)}</ol>
+      {(c.estado === "en_revision" || c.estado === "corregida" || c.estado === "aprobada") && <AccionesRevision id={id} estado={c.estado} />}
       <h2 className="mt-6 text-lg font-semibold">Historial</h2>
       <ul className="space-y-1 text-sm text-slate-600">
         {hist.map((h, i) => <li key={i}>{new Date(h.fecha).toLocaleString("es-CO")}: {h.estado_anterior ?? "—"} → {h.estado_nuevo}{h.comentario ? ` (${h.comentario})` : ""}</li>)}
       </ul>
-      {(c.estado === "en_revision" || c.estado === "corregida" || c.estado === "aprobada") && <AccionesRevision id={id} estado={c.estado} />}
     </main>
   );
 }

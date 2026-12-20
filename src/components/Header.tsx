@@ -11,7 +11,7 @@ async function Usuario() {
     return <Link href="/ingresar" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800">Ingresar</Link>;
   }
   return (
-    <div className="flex min-w-0 items-center gap-3 text-sm">
+    <div className="flex min-w-0 shrink-0 items-center gap-3 text-sm sm:max-w-[45%] lg:max-w-[22rem]">
       <span className="min-w-0 leading-tight sm:truncate">
         <span className="block truncate font-medium sm:inline">{u.nombre}</span>
         <span className="hidden sm:inline"> · </span>
