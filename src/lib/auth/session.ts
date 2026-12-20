@@ -4,13 +4,14 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { ROLES, type Rol } from "@/lib/roles";
 import { signToken, verifyToken } from "./jwt";
+import { revocarSesiones } from "./seguridad";
 
 export const COOKIE_SESION = "renova_session";
 export const COOKIE_NONCE = "renova_nonce";
 export const COOKIE_REGISTRO = "renova_reg";
 const SIETE_DIAS = 7 * 24 * 60 * 60;
 
-export type Sesion = { id: string; rol: Rol; wallet: string };
+export type Sesion = { id: string; rol: Rol; wallet: string; /** versión de sesión con la que se emitió el token */ ver: number };
 export type Usuario = Sesion & { nombre: string };
 
 const opciones = (maxAge: number) => ({
@@ -23,12 +24,17 @@ const opciones = (maxAge: number) => ({
 
 const esRol = (r: unknown): r is Rol => typeof r === "string" && r in ROLES;
 
-export async function crearSesion(u: Sesion): Promise<void> {
-  const token = await signToken({ sub: u.id, rol: u.rol, wallet: u.wallet }, process.env.AUTH_SECRET, "session", "7d");
+export async function crearSesion(u: { id: string; rol: Rol; wallet: string }): Promise<void> {
+  const v = await db().query<{ token_version: number }>("SELECT token_version FROM usuario WHERE id = $1", [u.id]);
+  const ver = v.rows[0]?.token_version ?? 0;
+  const token = await signToken({ sub: u.id, rol: u.rol, wallet: u.wallet, ver }, process.env.AUTH_SECRET, "session", "7d");
   (await cookies()).set(COOKIE_SESION, token, opciones(SIETE_DIAS));
 }
 
+/** Borra la cookie e invalida los tokens ya emitidos del usuario (si se los robaron, dejan de valer). */
 export async function cerrarSesion(): Promise<void> {
+  const s = await getSession();
+  if (s) await revocarSesiones(db(), s.id).catch((e) => console.error("[logout] no se pudo revocar:", e instanceof Error ? e.message : e));
   (await cookies()).delete(COOKIE_SESION);
 }
 
@@ -64,7 +70,8 @@ export async function borrarRegistro(): Promise<void> {
 export async function getSession(): Promise<Sesion | null> {
   const p = await verifyToken((await cookies()).get(COOKIE_SESION)?.value, process.env.AUTH_SECRET, "session");
   if (!p || typeof p.sub !== "string" || typeof p.wallet !== "string" || !esRol(p.rol)) return null;
-  return { id: p.sub, rol: p.rol, wallet: p.wallet };
+  // Los tokens anteriores a esta versión no traen `ver`: cuentan como 0.
+  return { id: p.sub, rol: p.rol, wallet: p.wallet, ver: typeof p.ver === "number" ? p.ver : 0 };
 }
 
 /** Sesión + comprobación en BD de que el usuario sigue activo. null si no hay sesión válida. */
@@ -72,8 +79,8 @@ export async function getUsuario(): Promise<Usuario | null> {
   const s = await getSession();
   if (!s) return null;
   const r = await db().query<{ nombre: string; rol: Rol }>(
-    "SELECT nombre, rol FROM usuario WHERE id = $1 AND wallet = $2 AND activo = true",
-    [s.id, s.wallet],
+    "SELECT nombre, rol FROM usuario WHERE id = $1 AND wallet = $2 AND activo = true AND token_version = $3",
+    [s.id, s.wallet, s.ver],
   );
   const fila = r.rows[0];
   // El rol se toma de la BD, no del token, por si cambió.

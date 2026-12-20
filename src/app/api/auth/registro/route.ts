@@ -1,10 +1,17 @@
 import { borrarRegistro, crearSesion, leerRegistro } from "@/lib/auth/session";
+import { ipDe, permitirPeticion, solicitudPostValida } from "@/lib/auth/seguridad";
 import { db } from "@/lib/db";
 import { ROLES } from "@/lib/roles";
 
 const invalido = (m: string) => Response.json({ error: m }, { status: 400 });
 
 export async function POST(request: Request) {
+  if (!solicitudPostValida(request.headers)) return invalido("Solicitud no válida.");
+  const permitido = await permitirPeticion(db(), `registro:${ipDe(request.headers)}`, 10, 60).catch((e) => {
+    console.error("[limite] registro:", e instanceof Error ? e.message : e);
+    return true;
+  });
+  if (!permitido) return Response.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429, headers: { "Retry-After": "60" } });
   // La wallet sale de la cookie firmada, nunca del cliente.
   const wallet = await leerRegistro();
   if (!wallet) return Response.json({ error: "Vuelve a conectar tu wallet." }, { status: 401 });
