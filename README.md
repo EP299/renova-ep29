@@ -1,8 +1,16 @@
 # Renova
 
-Plataforma para llevar a una organización comunitaria del Atlántico **de la capacitación al financiamiento**, con cada donación protegida en un escrow y verificable en la blockchain. Proyecto del reto *Renova · Bloque Solidario* (QuillaBlocks × Reciclando Sonrisas).
+**Donaciones que se pueden seguir hasta lo que financiaron.** Renova lleva a una organización comunitaria del Atlántico (Colombia) **de la capacitación al financiamiento**: cada donación queda retenida en un escrow sobre Stellar y solo se libera cuando la fundación aprueba la evidencia de cada hito.
 
-## Cómo funciona
+Proyecto del reto *Renova · Bloque Solidario* (QuillaBlocks × Reciclando Sonrisas). Demo en https://web-production-cd55dd7d.up.railway.app (todo corre en Stellar testnet, con USDC de prueba).
+
+## El reto
+
+Reciclando Sonrisas (RS) es una fundación del Atlántico que fortalece a grupos comunitarios de base: grupos de barrio, colectivos ambientales, iniciativas de ecoturismo y artesanías. El reto pide una plataforma que acompañe a esos grupos desde su formación hasta recibir fondos para una iniciativa concreta, y que permita **demostrar que cada peso se ejecutó**, usando la testnet de Stellar.
+
+El problema de fondo es de confianza: quien dona a una organización pequeña no sabe si el dinero llega ni en qué se usa, y la organización no tiene cómo demostrar su trabajo. Renova ata cada aporte a hitos y a evidencia verificable, sin poner datos personales en la cadena. La idea se inspira en lo que el Programa Mundial de Alimentos describe de su plataforma Building Blocks (registros verificables que evitan gastos duplicados de ayuda), aplicada a la donación con trazabilidad.
+
+## Qué es Renova y cómo funciona
 
 1. **Fortalecimiento:** Reciclando Sonrisas marca los cursos completados por cada grupo beneficiario.
 2. **Habilitación:** al completar todos los cursos, el grupo recibe el **Sello Renova**, un activo en Stellar que cualquiera puede verificar.
@@ -13,6 +21,22 @@ Plataforma para llevar a una organización comunitaria del Atlántico **de la ca
 7. **Donaciones en especie:** además de USDC, un donador verificado puede registrar bienes; RS los valida, el grupo confirma la recepción con evidencia y RS puede anclar en la cadena solo una etiqueta y un hash.
 
 Ningún dato personal va a la blockchain: solo direcciones de wallet, montos, hashes de evidencia y el sello.
+
+**Quién usa qué.** *Grupo beneficiario:* se forma, activa su sello, crea campañas, sube evidencias y arma su perfil. *Reciclando Sonrisas:* marca cursos, aprueba grupos y campañas, revisa evidencias, libera fondos y emite certificados. *Donador:* dona y ve en qué se usó su aporte. *Administrador:* gestiona usuarios y parámetros. *Público:* ve campañas, perfiles, transparencia y verifica sellos sin cuenta.
+
+## Lo que nos diferencia
+
+- **Dinero retenido, no prometido.** Los aportes viven en un escrow multi-release de Trustless Work: un release por hito, y ninguno sale sin evidencia aprobada.
+- **Sello Renova verificable en la cadena.** `/verificar` consulta la red Stellar, no nuestra base de datos. Si RS lo revoca, deja de valer.
+- **Privacidad por diseño.** En la cadena solo hay wallets, montos, hashes y el sello. Hay una revisión de privacidad documentada y una prueba automática que la repite (`npm run test:privacidad`).
+- **Sin contraseñas ni claves en el servidor.** El acceso se hace firmando un desafío con la wallet; la plataforma nunca ve claves privadas.
+- **Transparencia pública por campaña:** recibido, liberado y pendiente, con enlace a cada transacción en el explorador.
+- **Certificados de donación en PDF** con el hash de la transacción.
+- **Donaciones en especie con custodia** y un ancla on-chain opcional que no contiene datos personales.
+- **Fondo de RS:** lo que no se libera de una campaña cancelada o vencida pasa a un fondo para financiar otras campañas, y el donador lo sabe antes de aportar.
+- **Tasa COP/USDC congelada** al aprobar la campaña, para que las metas en pesos y los aportes en USDC no se muevan en medio del proceso.
+- **Perfiles públicos con imágenes**, para que los grupos tengan alcance y los donadores conozcan a quién apoyan.
+- **Demo reproducible:** datos de demo simulados y claramente marcados (`SIMULADO-`) para ver el sistema "andando" sin esperar a la testnet.
 
 ## Flujo de la aplicación
 
@@ -46,12 +70,26 @@ Leyenda: verde = implementado en main (estado al 2026-12-20). El flujo completo 
 
 El Sello Renova es el activo RENOVA en Stellar testnet. La verificación pública en `/verificar` consulta la red Stellar, no la base de datos.
 
-## Stack (propuesto)
+## Cómo lo desarrollamos
 
-- Next.js + TypeScript + Tailwind CSS
-- PostgreSQL y Railway Bucket, desplegado en Railway
-- Stellar testnet con [Trustless Work](https://docs.trustlesswork.com) (escrow multi-release)
-- Stellar Wallets Kit (Freighter, xBull, Albedo, LOBSTR y otras billeteras compatibles)
+- **Primero el SRS.** Escribimos la [especificación de requisitos](docs/SRS.md) con requisitos numerados (RF y RNF), casos de uso y decisiones por confirmar con la fundación.
+- **Un issue por requisito, un PR por cambio.** Nada se sube directo a `main`: cada cambio va en una rama con su pull request y se revisa antes de mezclarse. Railway despliega `main` automáticamente.
+- **Pruebas automáticas** (`npm run test:<área>`, 26 áreas): reglas de negocio, autenticación, seguridad, escrow, evidencias, liberación, privacidad y más. Corren sobre una base PostgreSQL en memoria (PGlite) y no tocan la testnet, salvo `test:ancla:testnet`.
+- **Privacidad revisada y repetible.** La revisión de lo que se escribe en la cadena está documentada y se puede volver a ejecutar.
+- **Probado de punta a punta en testnet:** aprobar una campaña crea el escrow, se dona, se sube evidencia y se libera por hito.
+- **Apoyo de IA.** Parte del código se escribió con asistencia de Claude Code; los commits lo indican.
+
+## Tecnologías
+
+| Capa | Herramientas |
+|---|---|
+| Aplicación | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| Datos | PostgreSQL (`pg`), migraciones SQL propias, Railway Bucket (S3) para las evidencias |
+| Blockchain | Stellar testnet, `@stellar/stellar-sdk`, [Trustless Work](https://docs.trustlesswork.com) (escrow multi-release) |
+| Wallets | Stellar Wallets Kit: Freighter, xBull, Albedo, LOBSTR y otras |
+| Autenticación | Desafío firmado con la wallet y sesión con JWT (`jose`) |
+| Pruebas | Scripts en Node con PGlite (PostgreSQL en memoria) |
+| Despliegue | Railway: servicio web desde `main`, PostgreSQL y Bucket |
 
 ## Documentación
 
