@@ -78,6 +78,9 @@ export default function Home() {
             <Link href="/verificar" className="rounded-full border-2 border-foreground bg-white/75 px-6 py-3 font-semibold text-foreground hover:bg-white">Verificar un sello</Link>
           </div>
         </div>
+        <svg aria-hidden="true" viewBox="0 0 1440 90" preserveAspectRatio="none" className="absolute bottom-0 left-0 h-14 w-full text-[var(--background)] sm:h-20" fill="currentColor">
+          <path d="M0 50 C 240 100 480 100 720 60 C 960 20 1200 10 1440 55 L1440 90 L0 90 Z" />
+        </svg>
       </section>
 
       <div className="mx-auto w-full max-w-4xl px-6 pb-4">
