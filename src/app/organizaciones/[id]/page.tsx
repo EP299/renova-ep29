@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { perfilOrganizacion } from "@/lib/dominio/perfil";
 import { transparenciaCampana } from "@/lib/dominio/transparencia";
 import Cargando from "@/components/Cargando";
+import Portada from "@/components/Portada";
 
 const usdc = (n: number) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} USDC`;
 const ETIQUETA: Record<string, string> = { publicada: "Recibiendo aportes", en_ejecucion: "En ejecución", completada: "Completada" };
@@ -25,8 +26,11 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <Link href="/campanas" className="text-sm text-emerald-700 underline">← Todas las campañas</Link>
-      <h1 className="mt-2 text-3xl font-bold">{p.nombre}</h1>
-      <p className="mt-1 text-slate-600">
+      <div className="mt-4 flex items-center gap-4">
+        <Portada id={p.fotoId} nombre={p.nombre} className="h-20 w-20 shrink-0 rounded-full" />
+        <h1 className="text-3xl font-bold">{p.nombre}</h1>
+      </div>
+      <p className="mt-3 text-slate-600">
         {sello ? (
           <>Organización con Sello Renova · <Link href={`/verificar?wallet=${encodeURIComponent(p.wallet)}`} className="text-emerald-700 underline">Verificar el sello en la red</Link></>
         ) : p.habilitacion === "revocado" ? (
@@ -35,6 +39,9 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           "Esta organización todavía no tiene un Sello Renova vigente."
         )}
       </p>
+
+      {p.motivo && (<><h2 className="mt-8 text-lg font-semibold">Por qué lo hacemos</h2><p className="mt-1 whitespace-pre-wrap">{p.motivo}</p></>)}
+      {p.actividades && (<><h2 className="mt-6 text-lg font-semibold">Qué hacemos</h2><p className="mt-1 whitespace-pre-wrap">{p.actividades}</p></>)}
 
       <h2 className="mt-8 text-lg font-semibold">Impacto verificable</h2>
       <dl className="mt-2 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -48,14 +55,16 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       </p>
 
       <h2 className="mt-8 text-lg font-semibold">Campañas</h2>
-      <ul className="mt-2 space-y-2">
+      <ul className="mt-3 grid gap-4 sm:grid-cols-2">
         {p.campanas.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm">
-            <Link href={`/campanas/${c.id}`} className="font-medium text-emerald-700 underline">{c.titulo}</Link>
-            <span className="flex items-center gap-3">
-              <span className="text-slate-500">{ETIQUETA[c.estado] ?? c.estado}</span>
-              <Link href={`/campanas/${c.id}/transparencia`} className="text-slate-600 underline">Transparencia</Link>
-            </span>
+          <li key={c.id} className="overflow-hidden rounded-xl border border-slate-200">
+            <Link href={`/campanas/${c.id}`}><Portada id={c.portadaId} nombre={c.titulo} className="aspect-[16/9] w-full" /></Link>
+            <div className="p-4 text-sm">
+              <Link href={`/campanas/${c.id}`} className="text-base font-semibold text-emerald-700 underline">{c.titulo}</Link>
+              <p className="mt-1 text-slate-600">{ETIQUETA[c.estado] ?? c.estado}</p>
+              <p className="mt-1 text-slate-600">{c.hitosLiberados} {c.hitosLiberados === 1 ? "hito liberado" : "hitos liberados"} · {c.evidenciasAprobadas} {c.evidenciasAprobadas === 1 ? "evidencia aprobada" : "evidencias aprobadas"}</p>
+              <Link href={`/campanas/${c.id}/transparencia`} className="mt-2 inline-block text-slate-700 underline">Ver transparencia y evidencias</Link>
+            </div>
           </li>
         ))}
       </ul>

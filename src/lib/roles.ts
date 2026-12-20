@@ -16,6 +16,7 @@ export const NAV_ROL: Record<Rol, EnlaceNav[]> = {
     { href: "/grupo/progreso", label: "Mi progreso" },
     { href: "/grupo/sello", label: "Mi sello" },
     { href: "/grupo/campanas", label: "Mis campañas" },
+    { href: "/grupo/perfil", label: "Mi perfil" },
     { href: "/grupo/especie", label: "En especie" },
   ],
   rs: [

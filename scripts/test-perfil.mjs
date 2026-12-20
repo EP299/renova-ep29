@@ -61,7 +61,7 @@ await check("no expone contacto ni datos personales", async () => {
   const txt = JSON.stringify(await perfilOrganizacion(client, grupoId));
   if (txt.includes("secreto@privado.test")) throw new Error("expone el contacto");
   const llaves = Object.keys(await perfilOrganizacion(client, grupoId)).sort().join(",");
-  eq(llaves, "campanas,donacionesEnEspecieEntregadas,evidenciasAprobadas,habilitacion,hitosLiberados,id,nombre,wallet", "campos");
+  eq(llaves, "actividades,campanas,donacionesEnEspecieEntregadas,evidenciasAprobadas,fotoId,habilitacion,hitosLiberados,id,motivo,nombre,wallet", "campos");
 });
 await check("un usuario inactivo no tiene perfil", async () => {
   await db.query("UPDATE usuario SET activo = false WHERE id = (SELECT usuario_id FROM grupo WHERE id = $1)", [grupoId]);
