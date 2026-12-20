@@ -31,7 +31,7 @@
 ## Lo que se dice con honestidad
 
 - Todo corre en **Stellar testnet** con USDC de prueba; no hay dinero real.
-- Las donaciones en especie, el CSV, el perfil de impacto y la revisión asistida por IA **no están en esta versión** (son opcionales).
+- Las donaciones en especie están implementadas (registro, custodia, entrega y ancla on-chain) y probadas con pruebas automáticas; el ancla aún no se probó a mano con la wallet real de RS (#56). El CSV, el perfil de impacto y la revisión asistida por IA **no están en esta versión** (son opcionales).
 - La cifra del PMA es la que publica el propio programa; no la verificamos.
 - Si un paso se grabó con datos precargados (por ejemplo, el sello de Ritmo y Reciclaje es solo una precondición en la base de datos), se dice.
 

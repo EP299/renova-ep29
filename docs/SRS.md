@@ -227,7 +227,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 
 ### 3.10 Donaciones en especie y custodia (propuesto)
 
-Diseño de v0.5 (issue #28). La pregunta 21 (ancla on-chain) se decidió: se incluye. La pregunta 20 (quién inicia la donación) sigue por confirmar con la fundación. Todo lo de esta sección es **Could** y no afecta el recorrido principal de donación en USDC.
+Diseño de v0.5 (issue #28). La pregunta 21 (ancla on-chain) se decidió: se incluye. La pregunta 20 (quién inicia la donación) se decidió el 20-dic-2026: la inicia un donador verificado y el grupo confirma la recepción. Todo lo de esta sección es **Could** y no afecta el recorrido principal de donación en USDC.
 
 | ID | Requisito | Prioridad | Criterios de aceptación |
 |---|---|---|---|
