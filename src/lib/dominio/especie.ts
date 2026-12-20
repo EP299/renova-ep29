@@ -452,3 +452,71 @@ export async function registrarAncla(ex: Ejecutor, donacionId: string, paso: Pas
     await auditar(c, actor.usuarioId, `especie:ancla_${CODIGO_PASO[paso]}`, donacionId);
   });
 }
+
+// ---- Alertas de donaciones demoradas (RF-57) ----
+
+export const DIAS_ALERTA_DEFECTO = 15;
+export type EspecieDemorada = {
+  id: string; descripcion: string; campanaTitulo: string; estado: "validada" | "en_transito"; desde: Date; dias: number; umbral: number;
+};
+
+async function umbral(ex: Consulta, clave: string): Promise<number> {
+  const v = Number((await ex.query("SELECT valor FROM parametro WHERE clave = $1", [clave])).rows[0]?.valor);
+  return Number.isInteger(v) && v >= 1 ? v : DIAS_ALERTA_DEFECTO;
+}
+
+/**
+ * Donaciones validadas o en tránsito sin movimiento por más días que el umbral (parámetros
+ * dias_alerta_validada y dias_alerta_transito; 15 si no existen). Del más atrasado al menos.
+ */
+export async function donacionesDemoradas(ex: Consulta, ahora: Date = new Date()): Promise<EspecieDemorada[]> {
+  const [uT, uV] = await Promise.all([umbral(ex, "dias_alerta_transito"), umbral(ex, "dias_alerta_validada")]);
+  const r = await ex.query(
+    `SELECT de.id, de.descripcion, de.estado, ca.titulo,
+            COALESCE((SELECT max(m.fecha) FROM movimiento_custodia m WHERE m.donacion_id = de.id), de.creada_en) AS desde
+       FROM donacion_especie de JOIN campana ca ON ca.id = de.campana_id
+      WHERE de.estado IN ('validada','en_transito')`,
+  );
+  return r.rows
+    .map((f) => {
+      const estado = f.estado as "validada" | "en_transito";
+      const desde = f.desde as Date;
+      return {
+        id: String(f.id), descripcion: String(f.descripcion), campanaTitulo: String(f.titulo), estado, desde,
+        dias: Math.floor((ahora.getTime() - new Date(desde).getTime()) / 86400000), umbral: estado === "en_transito" ? uT : uV,
+      };
+    })
+    .filter((d) => d.dias > d.umbral)
+    .sort((a, b) => b.dias - a.dias);
+}
+
+// ---- Constancia de donación en especie (RF-58) ----
+
+export type ConstanciaEspecie = {
+  id: string; descripcion: string; categoria: string | null; cantidad: number; valorEstimado: number | null; valorValidado: number | null;
+  municipio: string | null; estado: "entregada" | "en_uso"; campana: string; organizacion: string; donador: string;
+  registradaEn: Date; entregadaEn: Date | null; anclas: AnclaEspecie[];
+};
+
+/**
+ * Datos de la constancia; null si la donación no está Entregada o En uso, o si `soloDonadorUsuarioId`
+ * se indica y la donación no es de ese donador. No incluye el detalle privado del lugar ni notas.
+ */
+export async function datosConstancia(ex: Consulta, id: string, soloDonadorUsuarioId?: string): Promise<ConstanciaEspecie | null> {
+  const d = await donacionEspecie(ex, id);
+  if (!d || (d.estado !== "entregada" && d.estado !== "en_uso")) return null;
+  const r = (await ex.query(
+    `SELECT ca.titulo, g.nombre_organizacion, dn.nombre_o_razon_social AS donador, dn.usuario_id AS donador_usuario
+       FROM donacion_especie de JOIN campana ca ON ca.id = de.campana_id JOIN grupo g ON g.id = ca.grupo_id
+       LEFT JOIN donador dn ON dn.id = de.donador_id WHERE de.id = $1`, [id],
+  )).rows[0];
+  if (!r) return null;
+  if (soloDonadorUsuarioId && r.donador_usuario !== soloDonadorUsuarioId) return null;
+  const mov = await movimientos(ex, id);
+  const ent = mov.find((m) => m.estado === "entregada");
+  return {
+    id: d.id, descripcion: d.descripcion, categoria: d.categoria, cantidad: d.cantidad, valorEstimado: d.valorEstimado, valorValidado: d.valorValidado,
+    municipio: d.municipio, estado: d.estado, campana: String(r.titulo), organizacion: String(r.nombre_organizacion), donador: String(r.donador ?? "—"),
+    registradaEn: d.creadaEn, entregadaEn: ent?.fecha ?? null, anclas: await anclasDeDonacion(ex, id),
+  };
+}

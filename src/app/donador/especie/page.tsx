@@ -38,6 +38,7 @@ async function Contenido() {
             </p>
             {d.motivo && <p className="mt-1 text-sm text-slate-600">Motivo: {d.motivo}</p>}
             {fotos.get(d.id) && <a href={fotos.get(d.id)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm text-emerald-700 underline">Ver la evidencia de la entrega (aprobada por RS)</a>}
+            {(d.estado === "entregada" || d.estado === "en_uso") && <Link href={`/donador/especie/${d.id}/constancia`} className="mt-2 inline-block text-sm text-emerald-700 underline">Constancia (imprimir o guardar como PDF)</Link>}
             <LineaTiempo movimientos={tiempos.get(d.id) ?? []} />
             {d.estado === "validada" && <div className="mt-3"><AccionEspecie id={d.id} estado="en_transito" etiqueta="Registrar que ya va en camino" campos={["zona", "detalle"]} /></div>}
             {(d.estado === "registrada" || d.estado === "validada" || d.estado === "en_transito") && <div className="mt-3"><CancelarEspecie id={d.id} /></div>}

@@ -23,7 +23,7 @@ async function Usuario() {
 
 export default function Header() {
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6">
+    <header className="flex items-center justify-between gap-3 print:hidden border-b border-slate-200 px-4 py-3 sm:px-6">
       <Link href="/" className="shrink-0 font-bold text-emerald-700">Renova</Link>
       <Suspense fallback={<span className="h-6" />}>
         <Usuario />

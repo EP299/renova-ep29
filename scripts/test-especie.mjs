@@ -1,9 +1,10 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
 import {
-  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, especiePublica, movimientos, datosParaAncla, registrarAncla, anclasDeDonacion, registroParaAncla, ErrorEspecie,
+  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, especiePublica, movimientos, datosParaAncla, registrarAncla, anclasDeDonacion, registroParaAncla, donacionesDemoradas, datosConstancia, ErrorEspecie,
 } from "../src/lib/dominio/especie.ts";
 import { etiquetaAncla } from "../src/lib/stellar/ancla.ts";
+import { bandejaPendientes } from "../src/lib/dominio/bandeja.ts";
 import { transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
 
 const db = new PGlite();
@@ -253,6 +254,54 @@ await check("cliente ya conectado (como el de conConexion): no vuelve a conectar
 await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
   const t = await transparenciaCampana(client, C);
   eq(t.recibido, 0, "recibido");
+});
+
+await check("alertas: validada y en tránsito sin movimiento más allá del umbral (15 por defecto), configurable", async () => {
+  const hace = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const nueva = async (desc) => { const id = await registrarDonacionEspecie(client, D1.u, { ...base, descripcion: desc }); return id; };
+  const vieja = await nueva("Alerta: validada vieja"); await avanzarDonacion(client, vieja, "validada", RS);
+  const transito = await nueva("Alerta: en tránsito viejo"); await avanzarDonacion(client, transito, "validada", RS); await avanzarDonacion(client, transito, "en_transito", A, { zona: "Soledad" });
+  const reciente = await nueva("Alerta: validada reciente"); await avanzarDonacion(client, reciente, "validada", RS);
+  const limite = await nueva("Alerta: validada en el límite"); await avanzarDonacion(client, limite, "validada", RS);
+  await db.query("UPDATE movimiento_custodia SET fecha = $2 WHERE donacion_id = $1", [vieja, hace(20)]);
+  await db.query("UPDATE movimiento_custodia SET fecha = $2 WHERE donacion_id = $1", [transito, hace(18)]);
+  await db.query("UPDATE movimiento_custodia SET fecha = $2 WHERE donacion_id = $1", [reciente, hace(3)]);
+  await db.query("UPDATE movimiento_custodia SET fecha = $2 WHERE donacion_id = $1", [limite, hace(15)]);
+  let d = await donacionesDemoradas(client);
+  const ids = d.map((x) => x.id);
+  eq(ids.includes(vieja) && ids.includes(transito), true, "las dos viejas alertan");
+  eq(ids.includes(reciente), false, "la reciente no");
+  eq(ids.includes(limite), false, "exactamente 15 días no alerta (más de N)");
+  eq(d.find((x) => x.id === transito).dias >= 18, true, "días");
+  eq(d[0].dias >= d[d.length - 1].dias, true, "orden: la más atrasada primero");
+  const b = (await bandejaPendientes(client)).find((p) => p.clave === "especie_demorada");
+  eq(b.cantidad, d.length, "la bandeja cuenta lo mismo");
+  await db.query("UPDATE parametro SET valor = '25' WHERE clave = 'dias_alerta_transito'");
+  d = await donacionesDemoradas(client);
+  eq(d.some((x) => x.id === transito), false, "con umbral 25 el tránsito de 18 días ya no alerta");
+  eq((await bandejaPendientes(client)).find((p) => p.clave === "especie_demorada").cantidad, d.length, "bandeja con umbral 25");
+  await db.query("UPDATE parametro SET valor = '15' WHERE clave = 'dias_alerta_transito'");
+  await db.query("DELETE FROM parametro WHERE clave IN ('dias_alerta_transito','dias_alerta_validada')");
+  eq((await donacionesDemoradas(client)).some((x) => x.id === vieja), true, "sin parámetros se usa 15");
+  await db.query("INSERT INTO parametro (clave, valor) VALUES ('dias_alerta_transito','15'), ('dias_alerta_validada','15')");
+});
+await check("constancia: solo Entregada o En uso, solo el donador dueño (o RS), sin detalle privado", async () => {
+  const otro = await donante("GDONANTEDOSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "Donante Dos", "verificado");
+  const id = await registrarDonacionEspecie(client, D1.u, { ...base, descripcion: "Constancia: tambores" });
+  eq(await datosConstancia(client, id), null, "registrada: no hay constancia");
+  await avanzarDonacion(client, id, "validada", RS, { valorValidado: 550000 });
+  await avanzarDonacion(client, id, "en_transito", A, { zona: "Soledad", detalle: "Calle 1 # 2-3 (privado)" });
+  eq(await datosConstancia(client, id), null, "en tránsito: no hay constancia");
+  await confirmarRecepcion(client, id, grupo.usuario_id, { sha256: "a".repeat(64), key: "k/ev.jpg", zona: "Barranquilla", cumplePrivacidad: true });
+  await avanzarDonacion(client, id, "entregada", RS);
+  const c = await datosConstancia(client, id);
+  eq(c.estado, "entregada", "estado"); eq(c.donador, "Donante Uno", "donador"); eq(c.valorValidado, 550000, "valor validado");
+  eq(c.entregadaEn instanceof Date, true, "fecha de entrega");
+  eq(JSON.stringify(c).includes("Calle 1"), false, "sin detalle privado");
+  eq((await datosConstancia(client, id, D1.u)).id, id, "el dueño la ve");
+  eq(await datosConstancia(client, id, otro.u), null, "otro donador no");
+  await avanzarDonacion(client, id, "en_uso", G);
+  eq((await datosConstancia(client, id)).estado, "en_uso", "en uso también");
 });
 
 const fallos = resultados.filter(([ok]) => !ok);
