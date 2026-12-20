@@ -60,7 +60,7 @@ async function Contenido() {
                     <div>
                       <p>{e.descripcion}</p>
                       <p className="text-xs text-slate-500">{new Date(e.fecha).toLocaleString("es-CO")}</p>
-                      <p className="break-all text-xs text-slate-400">SHA-256: {e.sha256}</p>
+                      <p className="break-all text-xs text-slate-600">SHA-256: {e.sha256}</p>
                       {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs text-emerald-700 hover:underline">Abrir archivo</a>}
                     </div>
                   </li>

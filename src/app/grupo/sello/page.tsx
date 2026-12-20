@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { headers } from "next/headers";
 import CopiarEnlace from "@/components/habilitacion/CopiarEnlace";
 import { requireRole } from "@/lib/auth/session";
@@ -88,7 +89,12 @@ async function Contenido() {
       <h1 className="text-3xl font-bold">Sello Renova</h1>
       <p className="mt-2 text-slate-600">Estado de habilitación: <strong>{ETIQUETA[estado] ?? estado}</strong></p>
       {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
-      {estado === "en_formacion" && <p className="mt-6 text-slate-600">Completa tu formación para solicitar el sello.</p>}
+      {estado === "en_formacion" && (
+        <div className="mt-6 rounded-lg border border-slate-200 p-4">
+          <p className="text-slate-700">Completa tu formación para solicitar el sello. Cuando Reciclando Sonrisas marque tu último curso, podrás activarlo aquí.</p>
+          <Link href="/grupo/progreso" className="mt-3 inline-block rounded-lg border border-emerald-700 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-50">Ver mi progreso de formación</Link>
+        </div>
+      )}
       {(estado === "listo" || estado === "habilitado") && !trustline && !error && (
         <div className="mt-6">
           <p className="mb-3 text-slate-600">Activa tu sello firmando con tu wallet. Es gratuito y no entrega claves a la plataforma.</p>
