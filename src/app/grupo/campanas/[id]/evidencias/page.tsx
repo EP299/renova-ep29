@@ -9,6 +9,7 @@ import { urlLectura } from "@/lib/storage";
 import { Badge, cop } from "../../comun";
 import CompletarHito from "@/components/escrow/CompletarHito";
 import FormularioEvidencia from "./FormularioEvidencia";
+import Cargando from "@/components/Cargando";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ESTADO_HITO: Record<string, string> = { pendiente: "Pendiente", evidencia_enviada: "Evidencia en revisión", aprobado: "Aprobado", liberado: "Liberado" };
@@ -91,5 +92,5 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido params={params} /></Suspense>;
 }

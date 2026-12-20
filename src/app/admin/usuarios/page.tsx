@@ -22,7 +22,7 @@ async function Contenido() {
     <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-16">
       <h1 className="text-3xl font-bold">Usuarios</h1>
       <p className="mt-2 text-slate-600">Activa, desactiva y asigna roles. Cada cambio queda en la auditoría.</p>
-      <table className="mt-6 w-full text-left text-sm">
+      <div className="mt-6 overflow-x-auto"><table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-slate-500">
             <th className="py-2">Nombre</th>
@@ -58,7 +58,7 @@ async function Contenido() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </main>
   );
 }

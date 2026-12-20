@@ -238,6 +238,18 @@ await check("ancla de entrega: incluye el hash de la evidencia y aparece en la v
   // el hash de la evidencia entra en el resumen (no se publica) y queda fuera de la etiqueta
   if (it.anclas[0].etiqueta.includes(HASH)) throw new Error("la etiqueta lleva el hash de evidencia");
 });
+await check("cliente ya conectado (como el de conConexion): no vuelve a conectar y las transacciones funcionan", async () => {
+  // Imita un PoolClient de pg: tiene connect() (que falla si ya está conectado) y release().
+  const yaConectado = { query: client.query.bind(client), connect: async () => { throw new Error("Client has already been connected. You cannot reuse a client."); }, release: () => {} };
+  const z = await registrarDonacionEspecie(yaConectado, D1.u, { ...base, descripcion: "Cable XLR de diez metros" });
+  await avanzarDonacion(yaConectado, z, "validada", RS);
+  eq((await donacionEspecie(client, z)).estado, "validada", "estado");
+  // Un Pool sí debe pedir su propio cliente.
+  let pedidos = 0;
+  const pool = { query: client.query.bind(client), connect: async () => { pedidos++; return { query: client.query.bind(client), release: () => {} }; } };
+  await avanzarDonacion(pool, z, "en_transito", A, { zona: "Soledad" });
+  eq(pedidos, 1, "el Pool presta un cliente");
+});
 await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
   const t = await transparenciaCampana(client, C);
   eq(t.recibido, 0, "recibido");

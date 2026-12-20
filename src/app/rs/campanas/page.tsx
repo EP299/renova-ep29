@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { Badge, cop } from "@/app/grupo/campanas/comun";
+import Cargando from "@/components/Cargando";
 
 type SP = Promise<{ estado?: string | string[] }>;
 const FILTROS = ["en_revision", "corregida", "aprobada", "rechazada", "descartada", "publicada", "borrador", "todas"];
@@ -42,5 +43,5 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
 }
 
 export default function Page({ searchParams }: { searchParams: SP }) {
-  return <Suspense fallback={null}><Contenido searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido searchParams={searchParams} /></Suspense>;
 }

@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { detalleDelDonador } from "@/lib/dominio/aportes";
 import Portada from "../../Portada";
+import Cargando from "@/components/Cargando";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ESTADO_HITO: Record<string, string> = {
@@ -78,5 +79,5 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido params={params} /></Suspense>;
 }

@@ -33,7 +33,7 @@ async function Contenido() {
       {grupos.length === 0 ? (
         <p className="mt-6 text-slate-600">Aún no hay grupos registrados.</p>
       ) : (
-        <table className="mt-6 w-full text-left text-sm">
+        <div className="mt-6 overflow-x-auto"><table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-slate-500">
               <th className="py-2">Grupo</th>
@@ -54,7 +54,7 @@ async function Contenido() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </main>
   );

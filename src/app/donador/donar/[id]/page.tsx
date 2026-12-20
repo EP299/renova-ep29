@@ -6,6 +6,7 @@ import { exigirDonadorVerificado } from "@/lib/auth/donador";
 import { db } from "@/lib/db";
 import { metaUsdc, montoFondeado, restante } from "@/lib/dominio/donaciones";
 import Donar from "@/components/donaciones/Donar";
+import Cargando from "@/components/Cargando";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,5 +57,5 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido params={params} /></Suspense>;
 }

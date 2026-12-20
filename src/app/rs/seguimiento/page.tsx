@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { bandejaPendientes } from "@/lib/dominio/bandeja";
 import { seguimientoDonaciones } from "@/lib/dominio/transparencia";
+import Cargando from "@/components/Cargando";
 
 const usdc = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} USDC`);
 const ESTADO: Record<string, string> = { publicada: "Publicada", en_ejecucion: "En ejecución", completada: "Completada" };
@@ -90,5 +91,5 @@ async function Contenido() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Contenido /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido /></Suspense>;
 }
