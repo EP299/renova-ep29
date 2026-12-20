@@ -13,6 +13,22 @@ export function respuestaGenerica(contexto: string, e: unknown, status = 502): R
   return Response.json({ error: MSG_GENERICO }, { status });
 }
 
+/**
+ * Errores 4xx conocidos de fund-escrow que el donante puede resolver. Devuelve un texto fijo (nunca el
+ * detalle del proveedor) o null si no se reconoce.
+ */
+export function mensajeFondeo(e: unknown): string | null {
+  if (!(e instanceof TrustlessError) || e.status !== 400) return null;
+  const d = e.detalle;
+  if (/insufficient funds|insufficient balance|trustline|underfunded|op_no_trust/i.test(d)) {
+    return "Tu wallet no tiene USDC suficiente en testnet o no tiene la trustline USDC activada. Añade la trustline, consigue USDC de prueba en faucet.circle.com (red Stellar) y vuelve a intentarlo.";
+  }
+  if (/account.*(not found|does not exist)|op_no_destination|no account/i.test(d)) {
+    return "Tu wallet aún no existe en la red de prueba. Fondéala con XLM de prueba (friendbot) y vuelve a intentarlo.";
+  }
+  return null;
+}
+
 export type ResultadoEnvio = "enviada" | "rechazada" | "incierta";
 
 const DUPLICADA = /duplicate|already|exist|ya (fue|se)/i;
