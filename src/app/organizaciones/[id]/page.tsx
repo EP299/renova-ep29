@@ -58,7 +58,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <h2 className="mt-8 text-lg font-semibold">Campañas</h2>
       <ul className="mt-3 grid gap-4 sm:grid-cols-2">
         {p.campanas.map((c) => (
-          <li key={c.id} className="overflow-hidden rounded-xl border border-slate-200">
+          <li key={c.id} className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
             <Link href={`/campanas/${c.id}`}><Portada id={c.portadaId} nombre={c.titulo} className="aspect-[16/9] w-full" /></Link>
             <div className="p-4 text-sm">
               <Link href={`/campanas/${c.id}`} className="text-base font-semibold text-emerald-700 underline">{c.titulo}</Link>
