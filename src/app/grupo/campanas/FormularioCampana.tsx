@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { pesos } from "@/lib/formato";
 
 type Inicial = { id?: string; titulo: string; descripcion: string; meta: string; presupuesto: string; entregables: string[]; hitos: { descripcion: string; monto: string }[] };
-const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
+const cop = pesos;
 
 export default function FormularioCampana({ inicial, soloLectura, reenvio }: { inicial: Inicial; soloLectura: boolean; reenvio?: boolean }) {
   const router = useRouter();

@@ -27,7 +27,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <p className="mt-1 text-slate-600">{c.nombre_organizacion}</p>
       <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-slate-500">Meta</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
+        <dt className="text-slate-600">Meta (personas o unidades)</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
         <dt className="text-slate-500">Presupuesto</dt><dd>{cop(c.presupuesto)}</dd>
       </dl>
       <h2 className="mt-6 text-lg font-semibold">Entregables</h2>

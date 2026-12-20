@@ -33,7 +33,7 @@ export const TRANSICIONES: Partial<Record<Estado, Partial<Record<Estado, Actor>>
   corregida: { aprobada: "rs", rechazada: "rs", descartada: "rs" },
 };
 
-const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO");
+const cop = (n: number) => `${Math.round(n).toLocaleString("es-CO")} COP`;
 
 /** RF-17: solo grupos habilitados crean campañas. Punto único para relajarlo en la demo. */
 export function grupoPuedeCrearCampanas(estadoHabilitacion: string): boolean {
