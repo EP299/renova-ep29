@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { donadorDeUsuario } from "@/lib/dominio/donadores";
 import { puedeAportar } from "@/lib/dominio/donaciones";
 import { fundEscrow } from "@/lib/trustless/client";
-import { esUUID, respuestaGenerica } from "@/lib/trustless/enviar";
+import { esUUID, mensajeFondeo, respuestaGenerica } from "@/lib/trustless/enviar";
 
 export async function POST(req: Request) {
   await connection();
@@ -25,6 +25,8 @@ export async function POST(req: Request) {
     const { xdr } = await fundEscrow({ contractId: c.escrow_id, signer: u.wallet, amount: body.monto });
     return Response.json({ xdr });
   } catch (e) {
+    const claro = mensajeFondeo(e);
+    if (claro) return Response.json({ error: claro }, { status: 422 });
     return respuestaGenerica("aportes/preparar", e);
   }
 }
