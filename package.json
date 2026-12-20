@@ -25,6 +25,8 @@
     "test:evidencias": "node scripts/test-evidencias.mjs",
     "test:admin": "node scripts/test-admin.mjs",
     "test:especie": "node scripts/test-especie.mjs",
+    "test:ancla": "node scripts/test-ancla.mjs",
+    "test:ancla:testnet": "node scripts/test-ancla-testnet.mjs",
     "test:privacidad": "node scripts/test-privacidad.mjs",
     "test:seguimiento": "node scripts/test-seguimiento.mjs",
     "test:parametros": "node scripts/test-parametros.mjs",
