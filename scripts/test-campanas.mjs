@@ -47,15 +47,15 @@ await check("editar borrador reemplaza hitos", async () => {
 await rechaza("suma de hitos distinta (faltan)", async () => {
   await actualizarCampana(client, id, { ...OK, hitos: [{ descripcion: "x", monto: 900000 }] });
   await cambiarEstado(client, id, "subida", "grupo", u.id);
-}, /faltan \$100\.000/);
+}, /faltan 100\.000 COP/);
 await rechaza("suma de hitos distinta (sobran)", async () => {
   await actualizarCampana(client, id, { ...OK, hitos: [{ descripcion: "x", monto: 1100000 }] });
   await cambiarEstado(client, id, "subida", "grupo", u.id);
-}, /sobran \$100\.000/);
+}, /sobran 100\.000 COP/);
 await rechaza("presupuesto bajo el mínimo", async () => {
   await actualizarCampana(client, id, { ...OK, presupuesto: 400000, hitos: [{ descripcion: "x", monto: 400000 }] });
   await cambiarEstado(client, id, "subida", "grupo", u.id);
-}, /al menos \$500\.000/);
+}, /al menos 500\.000 COP/);
 await rechaza("sin entregables", async () => {
   await actualizarCampana(client, id, { ...OK, entregables: [] });
   await cambiarEstado(client, id, "subida", "grupo", u.id);

@@ -187,8 +187,8 @@ await check("usdcACop/textoCop: equivalente con tasa y nada sin tasa válida", a
   eq(usdcACop(25, 4000), 100000, "25 USDC a 4000");
   eq(usdcACop(25, null), null, "null");
   eq(usdcACop(25, 0), null, "0");
-  eq(textoCop(25, 4000), "≈ $100.000 COP", "texto");
-  eq(textoCop(0.5, 4123.4567), "≈ $2.062 COP", "redondeo");
+  eq(textoCop(25, 4000), "≈ 100.000 COP", "texto");
+  eq(textoCop(0.5, 4123.4567), "≈ 2.062 COP", "redondeo");
   eq(textoCop(25, undefined), null, "sin tasa");
 });
 await check("tasa expuesta en listado y detalle solo si la campaña la tiene", async () => {

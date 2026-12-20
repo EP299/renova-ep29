@@ -1,4 +1,7 @@
-export const cop = (n: number | string) => "$" + Math.round(Number(n)).toLocaleString("es-CO");
+import { pesos } from "@/lib/formato";
+
+/** Monto en pesos con su unidad ("1.000.000 COP"). */
+export const cop = pesos;
 
 const COLORES: Record<string, string> = {
   borrador: "bg-slate-100 text-slate-700",
