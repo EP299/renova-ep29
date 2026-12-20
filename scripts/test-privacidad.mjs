@@ -72,17 +72,33 @@ await check("código: ninguna transacción Stellar escribe memos", () => {
   if (malos.length) throw new Error(`memos en ${malos.join(", ")}`);
 });
 const PERMITIDAS = new Set(["setOptions", "changeTrust", "setTrustLineFlags", "payment", "clawback", "manageData"]);
-await check("código: solo operaciones Stellar esperadas (sello, trustline y desafío de login)", () => {
+await check("código: solo operaciones Stellar esperadas (sello, trustline, desafío de login y ancla)", () => {
   const usadas = new Set();
   for (const [, s] of fuentes) for (const m of s.matchAll(/\bOperation\.([a-zA-Z]+)\(/g)) usadas.add(m[1]);
   const extra = [...usadas].filter((o) => !PERMITIDAS.has(o));
   if (extra.length) throw new Error(`operaciones no revisadas: ${extra.join(", ")}`);
 });
-await check("código: manageData solo en el desafío de login, que nunca se envía a la red", () => {
-  const con = fuentes.filter(([, s]) => /Operation\.manageData\(/.test(s)).map(([p]) => path.relative(raiz, p).replace(/\\/g, "/"));
-  if (con.length !== 1 || con[0] !== "src/lib/auth/challenge.ts") throw new Error(`manageData en ${con.join(", ")}`);
+await check("código: manageData solo en el desafío de login (nunca se envía) y en el ancla de donaciones en especie", () => {
+  const con = fuentes.filter(([, s]) => /Operation\.manageData\(/.test(s)).map(([p]) => path.relative(raiz, p).replace(/\\/g, "/")).sort();
+  const esperado = ["src/lib/auth/challenge.ts", "src/lib/stellar/ancla.ts"];
+  if (JSON.stringify(con) !== JSON.stringify(esperado)) throw new Error(`manageData en ${con.join(", ")}`);
   const ch = fuentes.find(([p]) => p.endsWith(path.join("auth", "challenge.ts")))[1];
   if (/submitTransaction|sendTransaction/.test(ch)) throw new Error("el desafío se envía a la red");
+});
+await check("ancla: el nombre solo puede ser la etiqueta con patrón fijo y el valor un hash de 32 bytes", () => {
+  const an = fuentes.find(([p]) => p.endsWith(path.join("stellar", "ancla.ts")))[1];
+  if (!/RE_ETIQUETA = \/\^renova:esp:\(\[0-9a-f\]\{8\}\):\(val\|ent\):\(\\d\{8\}T\\d\{6\}Z\):\(\\d\{5\}\)\$\//.test(an)) throw new Error("cambió el patrón de la etiqueta; revisar RNF-01");
+  if (!/op\.value\.length !== 32/.test(an)) throw new Error("el valor ya no se limita a 32 bytes");
+  if (/addMemo|Memo\./.test(an.replace(/\/\/.*$/gm, "")) ) throw new Error("el ancla usa memo");
+  if (/submitTransaction/.test(an)) throw new Error("el ancla debe enviarse por el módulo de envío común");
+});
+await check("ancla: el resumen que se hashea no incluye donador, detalle del lugar, notas ni archivos", () => {
+  const es = fuentes.find(([p]) => p.endsWith(path.join("dominio", "especie.ts")))[1];
+  const ini = es.indexOf("export async function registroParaAncla");
+  const cuerpo = es.slice(ini, es.indexOf("export type AnclaEspecie"));
+  for (const prohibido of ["detalle_privado", "donador_id", "nombre_o_razon_social", "evidencia_key", "nota"]) {
+    if (cuerpo.includes(prohibido)) throw new Error(`el resumen del ancla usa ${prohibido}`);
+  }
 });
 
 // --- 4. Secretos en el repositorio -----------------------------------------------------------------------

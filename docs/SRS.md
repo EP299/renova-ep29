@@ -227,7 +227,7 @@ Prioridad: **Must** (imprescindible para la demo), **Should** (importante, si ha
 
 ### 3.10 Donaciones en especie y custodia (propuesto)
 
-Diseño propuesto en v0.5 (issue #28). Las decisiones marcadas como "Pregunta 20" y "Pregunta 21" de la sección 9 deben confirmarse con la fundación. Todo lo de esta sección es **Could** y no afecta el recorrido principal de donación en USDC.
+Diseño de v0.5 (issue #28). La pregunta 21 (ancla on-chain) se decidió: se incluye. La pregunta 20 (quién inicia la donación) sigue por confirmar con la fundación. Todo lo de esta sección es **Could** y no afecta el recorrido principal de donación en USDC.
 
 | ID | Requisito | Prioridad | Criterios de aceptación |
 |---|---|---|---|
@@ -498,7 +498,7 @@ Leyenda: **A** = administra y configura; **G** = gestiona, aprueba o verifica; *
 18. **Cancelación en ejecución:** si una campaña en ejecución se cancela, ¿qué política de reembolso aplica a los fondos no liberados? **Resuelta en v0.4:** los fondos no liberados no se devuelven a los donadores. Pasan al Fondo de RS para financiar otras campañas, y los donadores son informados antes de aportar y al cancelarse la campaña (RF-49). Esto aplica también al vencer el plazo sin alcanzar la meta. Los fondos ya liberados a hitos aprobados no se afectan.
 19. **Wallet del Fondo de RS (nueva en v0.4):** ¿el Fondo de RS vive en la wallet de RS o en una wallet dedicada? Por defecto: una wallet dedicada que RS crea y anuncia públicamente.
 20. **Quién inicia la donación en especie (nueva en v0.5):** el SRS anterior decía que el grupo registra el aporte. La propuesta de la sección 3.10 es que lo inicie un donador verificado y que el grupo confirme la recepción. ¿Se acepta, o el grupo también puede registrar lo que recibió de un tercero fuera de la plataforma?
-21. **Ancla on-chain de la donación en especie (nueva en v0.5):** RF-27 decía que no se registra en la cadena. La propuesta es anclar solo un hash y una etiqueta (paso, fecha y hora UTC, código de municipio), lo que amplía RNF-01. ¿Se acepta incluirla en esta entrega, o la versión del MVP se queda solo en la base de datos?
+21. **Ancla on-chain de la donación en especie:** **Decidido (19-dic-2026): se incluye en esta entrega** (issue #48). Solo se escribe un hash y una etiqueta (paso, fecha y hora UTC, código de municipio), lo que amplía RNF-01 como describe RF-55.
 
 > **Nota (v0.4):** el tratamiento legal y tributario de retener donaciones no reembolsadas en el Fondo de RS debe confirmarse con la fundación. Este SRS no constituye asesoría legal.
 

@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { ETIQUETA_ESPECIE, evidenciaRecepcion, listarEspecie, movimientos } from "@/lib/dominio/especie";
+import { ETIQUETA_ESPECIE, anclasDeDonacion, evidenciaRecepcion, listarEspecie, movimientos } from "@/lib/dominio/especie";
+import { urlTx } from "@/lib/explorer";
+import AnclarEspecie from "@/components/especie/AnclarEspecie";
 import { urlLectura } from "@/lib/storage";
 import LineaTiempo from "@/components/especie/LineaTiempo";
 import AccionEspecie from "@/components/especie/AccionEspecie";
@@ -20,6 +22,7 @@ async function Contenido() {
     if (ev) { try { urls.set(d.id, await urlLectura(ev.key)); } catch { /* almacenamiento no disponible */ } }
   }
   const tiempos = new Map(await Promise.all(todas.filter((d) => d.estado !== "registrada").map(async (d) => [d.id, await movimientos(db(), d.id, { conDetalle: true })] as const)));
+  const anclas = new Map(await Promise.all(todas.filter((d) => ["validada", "en_transito", "entregada", "en_uso"].includes(d.estado)).map(async (d) => [d.id, await anclasDeDonacion(db(), d.id)] as const)));
   const resto = todas.filter((d) => d.estado !== "registrada" && !porAceptar.includes(d));
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
@@ -63,6 +66,17 @@ async function Contenido() {
                 {d.valorValidado != null && <> · {d.valorValidado.toLocaleString("es-CO")} COP</>}
                 {d.motivo && <> · {d.motivo}</>}
                 <LineaTiempo movimientos={tiempos.get(d.id) ?? []} />
+                {anclas.has(d.id) && (
+                  <div className="mt-2 space-y-1 text-xs">
+                    {(anclas.get(d.id) ?? []).map((a) => (
+                      <p key={a.paso}>Ancla de {a.paso === "validacion" ? "validación" : "entrega"}: <a className="break-all font-mono text-emerald-700 underline" href={urlTx(a.txHash)} target="_blank" rel="noopener noreferrer">{a.txHash.slice(0, 12)}…</a> {a.coincide ? "· coincide con el registro" : "· ¡el registro cambió después del ancla!"}</p>
+                    ))}
+                    <div className="flex flex-wrap gap-2">
+                      {!(anclas.get(d.id) ?? []).some((a) => a.paso === "validacion") && <AnclarEspecie id={d.id} paso="validacion" />}
+                      {["entregada", "en_uso"].includes(d.estado) && !(anclas.get(d.id) ?? []).some((a) => a.paso === "entrega") && <AnclarEspecie id={d.id} paso="entrega" />}
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

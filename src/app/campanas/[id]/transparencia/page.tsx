@@ -103,6 +103,13 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                   <ol className="mt-2 space-y-0.5 border-l-2 border-slate-200 pl-3 text-xs text-slate-500">
                     {pasos.map((h, k) => <li key={k}>{ETIQUETA_ESPECIE[h.estado]} · {fecha(h.fecha)}{h.zona ? ` · ${h.zona}` : ""}</li>)}
                   </ol>
+                  {i.anclas.map((a) => (
+                    <p key={a.paso} className="mt-2 text-xs text-slate-500">
+                      Ancla de {a.paso === "validacion" ? "validación" : "entrega"} en Stellar: <Enlace href={urlTx(a.txHash)}>{a.txHash.slice(0, 12)}…</Enlace>
+                      {a.coincide ? " · el hash coincide con este registro" : " · el registro cambió después del ancla"}
+                      <span className="block break-all font-mono text-slate-400">{a.etiqueta} · SHA-256: {a.hash}</span>
+                    </p>
+                  ))}
                 </li>
               );
             })}

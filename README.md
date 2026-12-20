@@ -112,7 +112,7 @@ npm start         # ejecuta la seed antes de arrancar; si falla, el servidor arr
 
 ## Revisión de privacidad on-chain (RNF-01, RNF-02, RNF-04)
 
-Revisión del 19-dic-2026 sobre todo lo que la plataforma escribe en Stellar testnet y en Trustless Work. Se repite con `npm run test:privacidad` (9 comprobaciones automáticas).
+Revisión del 19-dic-2026 sobre todo lo que la plataforma escribe en Stellar testnet y en Trustless Work. Se repite con `npm run test:privacidad` (11 comprobaciones automáticas). Actualizada el 19-dic-2026 para incluir el ancla on-chain de las donaciones en especie (fila 10).
 
 | # | Verificación | Resultado |
 |---|---|---|
@@ -120,11 +120,12 @@ Revisión del 19-dic-2026 sobre todo lo que la plataforma escribe en Stellar tes
 | 2 | Creación del escrow: título y descripción son etiquetas neutras (`Renova · campaña <id>`) y los hitos se llaman `Hito N`. El texto libre del grupo (título, descripción, hitos) **no** se envía a la cadena | Cumple (corregido en esta revisión: antes se enviaban esos textos) |
 | 3 | Evidencia del hito: a la cadena solo va `sha256:<hash>`; la descripción escrita por el grupo y el archivo se quedan en la base de datos y el bucket | Cumple (corregido: antes se enviaba también la descripción) |
 | 4 | Memos: ninguna transacción Stellar escribe memos | Cumple |
-| 5 | Operaciones Stellar usadas: `setOptions`, `changeTrust`, `setTrustLineFlags`, `payment`, `clawback` (sello) y `manageData` (desafío de login, que se firma pero nunca se envía a la red) | Cumple |
+| 5 | Operaciones Stellar usadas: `setOptions`, `changeTrust`, `setTrustLineFlags`, `payment`, `clawback` (sello) y `manageData` (desafío de login, que se firma pero nunca se envía a la red, y ancla de donaciones en especie, fila 10) | Cumple |
 | 6 | Nombre del activo del sello: `RENOVA` (sin datos de beneficiarios ni de menores) | Cumple |
 | 7 | Datos de donadores y beneficiarios: nombres, contactos y perfiles viven solo en PostgreSQL; las páginas públicas no los muestran | Cumple |
 | 8 | Evidencias con menores: se publican solo evidencias aprobadas por RS y con la confirmación de privacidad; `archivo_key` nunca se expone | Cumple (el control de rostros lo hace la revisión de RS) |
 | 9 | Secretos: sin `.env` versionados, `.env.example` sin valores, sin semillas secretas Stellar ni llaves de API en los archivos versionados; la plataforma nunca guarda claves privadas (firma en la wallet del usuario) | Cumple |
+| 10 | Ancla de donaciones en especie (RF-55): una operación `manageData` firmada por RS con nombre `renova:esp:<id corto>:<val\|ent>:<AAAAMMDDThhmmZ>:<código DANE>` y como valor un hash SHA-256 de 32 bytes. El servidor rechaza cualquier otro nombre, valor, memo u operación. El hash resume solo datos públicos de la donación (sin donador, detalle del lugar, notas ni archivos). No mueve dinero | Cumple (cubierto por `test:ancla`, `test:especie` y `test:privacidad`; falta la prueba real con `test:ancla:testnet`) |
 
 **Limitaciones conocidas.** (a) El título, la descripción y los hitos de la campaña ya no se ven en el panel de Trustless Work; se ven en la página pública de transparencia de Renova. (b) La revisión de secretos cubre los archivos versionados actuales, no es una auditoría de todo el historial de git. (c) Las direcciones de wallet son públicas por diseño; quien conozca una wallet puede ver sus movimientos en el explorador.
 

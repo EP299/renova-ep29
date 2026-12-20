@@ -1,6 +1,7 @@
 // Donaciones en especie con custodia (issue #45; SRS v0.5 sección 3.10, propuesto).
 // Funciones sobre un ejecutor {query}. El valor en especie es informativo: nunca se suma a los USDC ni libera fondos.
 // Sin imports en runtime de otros módulos de dominio (los scripts de prueba corren con Node).
+import { createHash } from "node:crypto";
 type Consulta = { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
 export type Ejecutor = Consulta & {
   connect?: () => Promise<Consulta & { release: () => void }>;
@@ -344,6 +345,7 @@ export type EspeciePublica = {
   municipio: string | null;
   estado: EstadoEspecie;
   historial: { estado: EstadoEspecie; zona: string | null; fecha: Date }[];
+  anclas: AnclaEspecie[];
 };
 
 /**
@@ -364,7 +366,87 @@ export async function especiePublica(ex: Consulta, campanaId: string): Promise<{
       id: String(x.id), descripcion: String(x.descripcion), categoria: (x.categoria as string | null) ?? null, cantidad: Number(x.cantidad),
       valor: Number(x.valor_validado ?? 0), municipio: (x.municipio as string | null) ?? null, estado: String(x.estado) as EstadoEspecie,
       historial: h.rows.map((m) => ({ estado: String(m.estado) as EstadoEspecie, zona: (m.zona as string | null) ?? null, fecha: m.fecha as Date })),
+      anclas: await anclasDeDonacion(ex, String(x.id)),
     });
   }
   return { items, valorTotal: items.reduce((s, i) => s + i.valor, 0) };
+}
+
+// ---------------- Ancla on-chain (issue #48; RF-55) ----------------
+export type PasoAncla = "validacion" | "entrega";
+export const CODIGO_PASO: Record<PasoAncla, string> = { validacion: "val", entrega: "ent" };
+/** Misma forma que en src/lib/stellar/ancla.ts: renova:esp:<id corto>:<paso>:<AAAAMMDDThhmmZ>:<DANE>. */
+export const RE_ETIQUETA = /^renova:esp:([0-9a-f]{8}):(val|ent):(\d{8}T\d{6}Z):(\d{5})$/;
+const SIN_MUNICIPIO = "00000";
+const ESTADO_DEL_PASO: Record<PasoAncla, EstadoEspecie> = { validacion: "validada", entrega: "entregada" };
+const DESDE: Record<PasoAncla, EstadoEspecie[]> = {
+  validacion: ["validada", "en_transito", "entregada", "en_uso"],
+  entrega: ["entregada", "en_uso"],
+};
+
+/**
+ * Registro que se resume en el hash: solo datos que ya son públicos (más el hash de la evidencia en la entrega),
+ * y solo el historial hasta ese paso, para que el hash no cambie después. Nunca incluye donador, detalle ni notas.
+ */
+export async function registroParaAncla(ex: Consulta, donacionId: string, paso: PasoAncla): Promise<{ hash: string; municipioCodigo: string }> {
+  const d = (await ex.query("SELECT * FROM donacion_especie WHERE id = $1", [donacionId])).rows[0];
+  if (!d) throw new ErrorEspecie("La donación no existe.");
+  const movs = (await ex.query(
+    "SELECT estado, zona, fecha, evidencia_sha256 FROM movimiento_custodia WHERE donacion_id = $1 ORDER BY fecha, id", [donacionId],
+  )).rows;
+  const corte = movs.findIndex((m) => m.estado === ESTADO_DEL_PASO[paso]);
+  if (corte < 0) throw new ErrorEspecie("La donación aún no llegó a ese paso.");
+  const hasta = movs.slice(0, corte + 1);
+  const publicos = hasta.filter((m) => ESTADOS_PUBLICOS_ESPECIE.includes(String(m.estado) as EstadoEspecie));
+  const evidencia = paso === "entrega" ? ([...hasta].reverse().find((m) => m.evidencia_sha256)?.evidencia_sha256 ?? null) : null;
+  const registro = {
+    v: 1, id: String(d.id), campana: String(d.campana_id), descripcion: String(d.descripcion), categoria: d.categoria ?? null,
+    cantidad: Number(d.cantidad), valor: Number(d.valor_validado ?? 0), municipio: d.municipio ?? null, paso,
+    historial: publicos.map((m) => ({ estado: String(m.estado), zona: m.zona ?? null, fecha: new Date(m.fecha as string).toISOString() })),
+    evidencia,
+  };
+  return { hash: createHash("sha256").update(JSON.stringify(registro)).digest("hex"), municipioCodigo: (d.municipio_codigo as string | null) ?? SIN_MUNICIPIO };
+}
+
+export type AnclaEspecie = { paso: PasoAncla; etiqueta: string; hash: string; txHash: string; coincide: boolean };
+
+export async function anclasDeDonacion(ex: Consulta, donacionId: string): Promise<AnclaEspecie[]> {
+  const r = await ex.query("SELECT paso, etiqueta, hash_registro, tx_hash FROM ancla_especie WHERE donacion_id = $1 ORDER BY creada_en", [donacionId]);
+  const out: AnclaEspecie[] = [];
+  for (const a of r.rows) {
+    const paso = String(a.paso) as PasoAncla;
+    let coincide = false;
+    try { coincide = (await registroParaAncla(ex, donacionId, paso)).hash === a.hash_registro; } catch { /* sin registro */ }
+    out.push({ paso, etiqueta: String(a.etiqueta), hash: String(a.hash_registro), txHash: String(a.tx_hash), coincide });
+  }
+  return out;
+}
+
+/** Comprobaciones antes de armar o enviar el ancla. Devuelve lo que la etiqueta y el hash deben contener. */
+export async function datosParaAncla(ex: Consulta, donacionId: string, paso: PasoAncla, actor: Actor): Promise<{ hash: string; municipioCodigo: string }> {
+  if (!esRS(actor.rol)) throw new ErrorEspecie("Solo RS ancla las donaciones en la cadena.");
+  if (paso !== "validacion" && paso !== "entrega") throw new ErrorEspecie("Paso no válido.");
+  const d = (await ex.query("SELECT estado FROM donacion_especie WHERE id = $1", [donacionId])).rows[0];
+  if (!d) throw new ErrorEspecie("La donación no existe.");
+  if (!DESDE[paso].includes(String(d.estado) as EstadoEspecie)) throw new ErrorEspecie("La donación aún no llegó a ese paso.");
+  const ya = (await ex.query("SELECT 1 FROM ancla_especie WHERE donacion_id = $1 AND paso = $2", [donacionId, paso])).rows[0];
+  if (ya) throw new ErrorEspecie("Este paso ya tiene su ancla en la cadena.");
+  return registroParaAncla(ex, donacionId, paso);
+}
+
+/** Guarda el ancla ya enviada a la red. Revalida la etiqueta y el hash contra el registro actual. */
+export async function registrarAncla(ex: Ejecutor, donacionId: string, paso: PasoAncla, a: { etiqueta: string; hash: string; txHash: string }, actor: Actor): Promise<void> {
+  const esperado = await datosParaAncla(ex, donacionId, paso, actor);
+  const m = RE_ETIQUETA.exec(a.etiqueta);
+  if (!m || m[1] !== donacionId.replace(/-/g, "").slice(0, 8) || m[2] !== CODIGO_PASO[paso] || m[4] !== esperado.municipioCodigo) throw new ErrorEspecie("La etiqueta no corresponde a esta donación.");
+  if (a.hash !== esperado.hash) throw new ErrorEspecie("El hash no coincide con el registro de la donación.");
+  if (!/^[0-9a-f]{64}$/i.test(a.txHash)) throw new ErrorEspecie("Hash de transacción inválido.");
+  await enTransaccion(ex, async (c) => {
+    try {
+      await c.query("INSERT INTO ancla_especie (donacion_id, paso, etiqueta, hash_registro, tx_hash) VALUES ($1,$2,$3,$4,$5)", [donacionId, paso, a.etiqueta, a.hash, a.txHash.toLowerCase()]);
+    } catch {
+      throw new ErrorEspecie("Este paso ya tiene su ancla en la cadena.");
+    }
+    await auditar(c, actor.usuarioId, `especie:ancla_${CODIGO_PASO[paso]}`, donacionId);
+  });
 }

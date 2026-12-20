@@ -1,8 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
 import {
-  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, especiePublica, movimientos, ErrorEspecie,
+  registrarDonacionEspecie, avanzarDonacion, confirmarRecepcion, rechazarRecepcion, evidenciaRecepcion, donacionEspecie, donacionesDelDonador, listarEspecie, especiePublica, movimientos, datosParaAncla, registrarAncla, anclasDeDonacion, registroParaAncla, ErrorEspecie,
 } from "../src/lib/dominio/especie.ts";
+import { etiquetaAncla } from "../src/lib/stellar/ancla.ts";
 import { transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
 
 const db = new PGlite();
@@ -195,6 +196,47 @@ await check("vista pública: solo validadas en adelante, sin donador, detalle ni
   const en = p.items.find((i) => i.estado === "en_uso");
   eq(en.historial.map((h) => h.estado).join(","), "validada,en_transito,en_transito,entregada,en_uso", "historial público");
   eq((await especiePublica(client, Cotra)).items.length, 0, "otra campaña vacía");
+});
+await check("ancla: solo RS, solo desde el paso alcanzado, hash estable y una sola vez por paso", async () => {
+  const y = await registrarDonacionEspecie(client, D1.u, { ...base, descripcion: "Mesas plegables para el taller" });
+  await falla(() => datosParaAncla(client, y, "validacion", RS), /aún no llegó/, "sin validar");
+  await avanzarDonacion(client, y, "validada", RS, { valorValidado: 400000 });
+  await falla(() => datosParaAncla(client, y, "validacion", A), /Solo RS/, "donador");
+  await falla(() => datosParaAncla(client, y, "validacion", G), /Solo RS/, "grupo");
+  await falla(() => datosParaAncla(client, y, "entrega", RS), /aún no llegó/, "entrega sin entregar");
+  const d1 = await datosParaAncla(client, y, "validacion", RS);
+  eq(d1.municipioCodigo, "08001", "municipio DANE"); eq(d1.hash.length, 64, "sha256");
+  // El hash no cambia cuando la donación avanza después del paso anclado.
+  await avanzarDonacion(client, y, "en_transito", A, { zona: "Soledad", detalle: "Calle 1 #2-3 piso 4" });
+  eq((await registroParaAncla(client, y, "validacion")).hash, d1.hash, "hash estable");
+  const etiqueta = etiquetaAncla({ donacionId: y, paso: "validacion", municipioCodigo: d1.municipioCodigo });
+  const tx = "c".repeat(64);
+  await falla(() => registrarAncla(client, y, "validacion", { etiqueta, hash: "0".repeat(64), txHash: tx }, RS), /no coincide/, "hash distinto");
+  await falla(() => registrarAncla(client, y, "validacion", { etiqueta: etiqueta.replace(":val:", ":ent:"), hash: d1.hash, txHash: tx }, RS), /no corresponde/, "paso distinto");
+  await falla(() => registrarAncla(client, y, "validacion", { etiqueta: etiquetaAncla({ donacionId: id, paso: "validacion", municipioCodigo: "08001" }), hash: d1.hash, txHash: tx }, RS), /no corresponde/, "otra donación");
+  await falla(() => registrarAncla(client, y, "validacion", { etiqueta, hash: d1.hash, txHash: "xyz" }, RS), /inválido/, "tx inválida");
+  await registrarAncla(client, y, "validacion", { etiqueta, hash: d1.hash, txHash: tx }, RS);
+  await falla(() => datosParaAncla(client, y, "validacion", RS), /ya tiene su ancla/, "duplicada");
+  await falla(() => registrarAncla(client, y, "validacion", { etiqueta, hash: d1.hash, txHash: "d".repeat(64) }, RS), /ya tiene su ancla/, "doble registro");
+  const a = await anclasDeDonacion(client, y);
+  eq(a.length, 1, "una ancla"); eq(a[0].coincide, true, "coincide"); eq(a[0].etiqueta, etiqueta, "etiqueta");
+  eq((await db.query("SELECT count(*)::int n FROM auditoria WHERE accion='especie:ancla_val' AND entidad_id=$1", [y])).rows[0].n, 1, "auditoría");
+  // Si alguien altera el registro después del ancla, la vista lo detecta.
+  await db.query("UPDATE donacion_especie SET descripcion = 'Otra cosa' WHERE id = $1", [y]);
+  eq((await anclasDeDonacion(client, y))[0].coincide, false, "alteración detectada");
+});
+await check("ancla de entrega: incluye el hash de la evidencia y aparece en la vista pública sin datos privados", async () => {
+  const d = await datosParaAncla(client, id, "entrega", RS);
+  const e = await datosParaAncla(client, id, "validacion", RS);
+  if (d.hash === e.hash) throw new Error("los pasos deben dar hashes distintos");
+  await registrarAncla(client, id, "entrega", { etiqueta: etiquetaAncla({ donacionId: id, paso: "entrega", municipioCodigo: d.municipioCodigo }), hash: d.hash, txHash: "e".repeat(64) }, RS);
+  const p = await especiePublica(client, C);
+  const it = p.items.find((i) => i.id === id);
+  eq(it.anclas.length, 1, "ancla pública"); eq(it.anclas[0].paso, "entrega", "paso"); eq(it.anclas[0].coincide, true, "coincide");
+  const json = JSON.stringify(p);
+  for (const prohibido of ["Donante Uno", "Bodega", "evidencias/", HASH]) if (json.includes(prohibido)) throw new Error(`expone "${prohibido}"`);
+  // el hash de la evidencia entra en el resumen (no se publica) y queda fuera de la etiqueta
+  if (it.anclas[0].etiqueta.includes(HASH)) throw new Error("la etiqueta lleva el hash de evidencia");
 });
 await check("el valor en especie nunca se suma a los USDC recibidos", async () => {
   const t = await transparenciaCampana(client, C);
