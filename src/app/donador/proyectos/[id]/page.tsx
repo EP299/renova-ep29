@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { textoCop } from "@/lib/cop";
 import { detalleDelDonador } from "@/lib/dominio/aportes";
 import Portada from "../../Portada";
 import Cargando from "@/components/Cargando";
@@ -16,6 +17,11 @@ const ESTADO_HITO: Record<string, string> = {
   liberado: "Fondos liberados",
 };
 const monto = (n: number, m: string) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} ${m}`;
+
+const cop = (usdc: number, tasa: number | null) => {
+  const t = textoCop(usdc, tasa);
+  return t ? <span className="text-slate-500"> ({t})</span> : null;
+};
 
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -35,7 +41,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <h1 className="text-2xl font-bold">{d.titulo}</h1>
           {d.descripcion && <p className="mt-2 text-slate-600">{d.descripcion}</p>}
           <p className="mt-3 text-sm text-slate-600">
-            Aportaste <span className="font-medium text-emerald-700">{monto(aportado, "USDC")}</span> · meta {monto(d.meta, d.moneda)}
+            Aportaste <span className="font-medium text-emerald-700">{monto(aportado, "USDC")}</span>{cop(aportado, d.tasa)} · meta {monto(d.meta, d.moneda)}
           </p>
           {d.moneda === "COP" && <p className="mt-1 text-xs text-slate-500">Tasa COP/USDC pendiente: los montos de la meta se muestran en COP.</p>}
         </div>
@@ -50,7 +56,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 <p className="font-medium">{h.orden}. {h.descripcion} <span className="font-normal text-slate-500">({monto(h.monto, d.moneda)})</span></p>
                 <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{ESTADO_HITO[h.estado] ?? h.estado}</span>
               </div>
-              {h.atribuido > 0 && <p className="mt-1 text-sm text-emerald-700">De tu aporte: {monto(h.atribuido, "USDC")}</p>}
+              {h.atribuido > 0 && <p className="mt-1 text-sm text-emerald-700">De tu aporte: {monto(h.atribuido, "USDC")}{cop(h.atribuido, d.tasa)}</p>}
               {h.evidencias.map((e, i) => (
                 <p key={i} className="mt-2 text-sm text-slate-600">
                   Evidencia ({new Date(e.fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}){e.descripcion ? `: ${e.descripcion}` : ""}
@@ -66,7 +72,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <ul className="mt-3 space-y-1 text-sm text-slate-600">
           {d.aportes.map((a) => (
             <li key={a.tx_hash}>
-              {new Date(a.fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} · {monto(a.monto, "USDC")}{a.anonimo ? " · anónimo" : ""} ·{" "}
+              {new Date(a.fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })} · {monto(a.monto, "USDC")}{cop(a.monto, d.tasa)}{a.anonimo ? " · anónimo" : ""} ·{" "}
               <a className="text-emerald-700 hover:underline" href={`https://stellar.expert/explorer/testnet/tx/${a.tx_hash}`} target="_blank" rel="noreferrer">
                 {a.tx_hash.slice(0, 8)}…
               </a>
