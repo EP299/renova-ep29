@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { listarCampanasPublicas, montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
-import { cop } from "@/app/grupo/campanas/comun";
+import { pesos } from "@/lib/formato";
 import Cargando from "@/components/Cargando";
 
 async function Contenido() {
@@ -20,21 +20,22 @@ async function Contenido() {
           const pct = Math.min(100, Math.round((fondeos[i] / Number(c.presupuesto)) * 100));
           return (
             <li key={c.id}>
-              <Link href={`/campanas/${c.id}`} className="block rounded-xl border border-slate-200 p-5 hover:bg-slate-50">
+              <Link href={`/campanas/${c.id}`} className="block rounded-xl border border-slate-200 p-5 hover:border-emerald-600 hover:bg-slate-50">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="text-lg font-semibold">{c.titulo}</h2>
-                  {c.estado === "en_ejecucion" && <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
+                  {c.estado === "en_ejecucion" && <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
+                  {c.estado === "publicada" && <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">Recibe donaciones</span>}
                 </div>
-                <p className="text-sm text-slate-500">{c.nombre_organizacion}</p>
+                <p className="text-sm text-slate-600">{c.nombre_organizacion}</p>
                 <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                  <dt className="text-slate-500">Meta</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
-                  <dt className="text-slate-500">Presupuesto</dt><dd>{cop(c.presupuesto)}</dd>
-                  {c.plazo_financiacion && <><dt className="text-slate-500">Plazo</dt><dd>{new Date(c.plazo_financiacion).toLocaleDateString("es-CO")}</dd></>}
+                  <dt className="text-slate-600">Meta (personas o unidades)</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
+                  <dt className="text-slate-600">Presupuesto</dt><dd>{pesos(c.presupuesto)}</dd>
+                  {c.plazo_financiacion && <><dt className="text-slate-600">Plazo</dt><dd>{new Date(c.plazo_financiacion).toLocaleDateString("es-CO")}</dd></>}
                 </dl>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                   <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
                 </div>
-                <p className="mt-1 text-xs text-slate-500">{cop(fondeos[i])} de {cop(c.presupuesto)} ({pct}%)</p>
+                <p className="mt-1 text-sm text-slate-600">{pesos(fondeos[i])} de {pesos(c.presupuesto)} ({pct}%)</p>
               </Link>
             </li>
           );

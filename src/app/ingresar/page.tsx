@@ -10,6 +10,10 @@ export default function Page() {
         Conecta tu wallet Stellar (red de pruebas) y firma un mensaje para comprobar que la controlas. No se envía ninguna transacción ni se mueve dinero.
       </p>
       <div className="mt-8"><ConectarWallet /></div>
+      <aside className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+        <p className="font-medium">¿No tienes wallet?</p>
+        <p className="mt-1">Instala una wallet compatible con Stellar (por ejemplo Freighter o xBull), cámbiala a <strong>Testnet</strong> y vuelve a pulsar «Conectar wallet». Renova nunca ve tu clave privada.</p>
+      </aside>
     </main>
   );
 }

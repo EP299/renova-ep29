@@ -18,7 +18,7 @@ const ESTADO_HITO: Record<string, string> = {
 const num = (n: number, m: string) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} ${m}`;
 const fecha = (d: Date) => new Date(d).toLocaleDateString("es-CO");
 const Enlace = ({ href, children }: { href: string; children: React.ReactNode }) => (
-  <a className="break-all font-mono text-xs text-emerald-700 underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+  <a className="break-all font-mono text-sm text-emerald-700 underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>
 );
 
 async function Contenido({ params }: { params: Promise<{ id: string }> }) {
@@ -34,19 +34,19 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
       <Link href={`/campanas/${t.id}`} className="text-sm text-emerald-700 underline">← {t.titulo}</Link>
       <h1 className="mt-2 text-3xl font-bold">Transparencia</h1>
       <p className="mt-1 text-slate-600">{t.titulo} · {t.organizacion}</p>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         Cualquier persona puede auditar esta campaña. Los datos se leen de la base de la plataforma y cada movimiento enlaza a su transacción en Stellar testnet.
       </p>
 
       <dl className="mt-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Recibido</dt><dd className="text-xl font-semibold text-emerald-700">{num(t.recibido, "USDC")}</dd></div>
-        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Liberado a hitos</dt><dd className="text-xl font-semibold">{t.liberado == null ? "—" : num(t.liberado, "USDC")}</dd></div>
-        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Pendiente por liberar</dt><dd className="text-xl font-semibold">{t.pendiente == null ? "—" : num(t.pendiente, "USDC")}</dd></div>
+        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-sm text-slate-600">Recibido</dt><dd className="text-2xl font-semibold text-emerald-700">{num(t.recibido, "USDC")}</dd></div>
+        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-sm text-slate-600">Liberado a hitos</dt><dd className="text-2xl font-semibold">{t.liberado == null ? "—" : num(t.liberado, "USDC")}</dd></div>
+        <div className="rounded-xl border border-slate-200 p-4"><dt className="text-sm text-slate-600">Pendiente por liberar</dt><dd className="text-2xl font-semibold">{t.pendiente == null ? "—" : num(t.pendiente, "USDC")}</dd></div>
       </dl>
-      {t.liberado == null && <p className="mt-2 text-xs text-slate-500">Esta campaña no tiene tasa COP/USDC congelada; lo liberado y lo pendiente no se pueden calcular en USDC.</p>}
+      {t.liberado == null && <p className="mt-2 text-sm text-slate-600">Esta campaña no tiene tasa COP/USDC congelada; lo liberado y lo pendiente no se pueden calcular en USDC.</p>}
 
       {t.escrowId && (
-        <p className="mt-4 text-sm text-slate-600">
+        <p className="mt-4 text-sm text-slate-700">
           Escrow (Trustless Work): <Enlace href={urlContrato(t.escrowId)}>{t.escrowId}</Enlace>
           {t.escrowTxHash && <> · creación: <Enlace href={urlTx(t.escrowTxHash)}>{t.escrowTxHash.slice(0, 12)}…</Enlace></>}
         </p>
@@ -58,12 +58,12 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <li key={h.orden} className="rounded-lg border border-slate-200 p-4">
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{h.orden}. {h.descripcion} <span className="font-normal text-slate-500">({num(h.monto, t.moneda)})</span></p>
-              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{ESTADO_HITO[h.estado] ?? h.estado}</span>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{ESTADO_HITO[h.estado] ?? h.estado}</span>
             </div>
             {h.evidencias.map((e, i) => (
               <p key={i} className="mt-2 text-sm text-slate-600">
                 Evidencia aprobada ({fecha(e.fecha)}){e.descripcion ? `: ${e.descripcion}` : ""}
-                {e.sha256 && <span className="block break-all font-mono text-xs text-slate-400">SHA-256: {e.sha256}</span>}
+                {e.sha256 && <span className="block break-all font-mono text-xs text-slate-600">SHA-256: {e.sha256}</span>}
               </p>
             ))}
             {h.releaseTxHash && (
@@ -90,7 +90,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <p className="mt-2 text-sm text-slate-600">Aún no hay donaciones en especie validadas.</p>
       ) : (
         <>
-          <p className="mt-2 text-xs text-slate-500">Valor estimado y validado por RS, no verificado en cadena. No se suma a lo recibido en USDC. Total estimado: {num(esp.valorTotal, "COP")}.</p>
+          <p className="mt-2 text-sm text-slate-600">Valor estimado y validado por RS, no verificado en cadena. No se suma a lo recibido en USDC. Total estimado: {num(esp.valorTotal, "COP")}.</p>
           <ul className="mt-3 space-y-3">
             {esp.items.map((i) => {
               const pasos = i.historial.filter((h, k) => k === 0 || h.estado !== i.historial[k - 1].estado);
@@ -98,17 +98,17 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 <li key={i.id} className="rounded-lg border border-slate-200 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <p className="font-medium">{i.descripcion} <span className="font-normal text-slate-500">(cantidad {i.cantidad}{i.categoria ? ` · ${i.categoria}` : ""})</span></p>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{ETIQUETA_ESPECIE[i.estado]}</span>
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{ETIQUETA_ESPECIE[i.estado]}</span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">Valor estimado: {num(i.valor, "COP")}{i.municipio ? ` · ${i.municipio}` : ""}</p>
-                  <ol className="mt-2 space-y-0.5 border-l-2 border-slate-200 pl-3 text-xs text-slate-500">
+                  <ol className="mt-2 space-y-0.5 border-l-2 border-slate-200 pl-3 text-sm text-slate-600">
                     {pasos.map((h, k) => <li key={k}>{ETIQUETA_ESPECIE[h.estado]} · {fecha(h.fecha)}{h.zona ? ` · ${h.zona}` : ""}</li>)}
                   </ol>
                   {i.anclas.map((a) => (
-                    <p key={a.paso} className="mt-2 text-xs text-slate-500">
+                    <p key={a.paso} className="mt-2 text-sm text-slate-600">
                       Ancla de {a.paso === "validacion" ? "validación" : "entrega"} en Stellar: <Enlace href={urlTx(a.txHash)}>{a.txHash.slice(0, 12)}…</Enlace>
                       {a.coincide ? " · el hash coincide con este registro" : " · el registro cambió después del ancla"}
-                      <span className="block break-all font-mono text-slate-400">{a.etiqueta} · SHA-256: {a.hash}</span>
+                      <span className="block break-all font-mono text-xs text-slate-600">{a.etiqueta} · SHA-256: {a.hash}</span>
                     </p>
                   ))}
                 </li>
@@ -117,7 +117,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           </ul>
         </>
       )}
-      <p className="mt-6 text-xs text-slate-500">Por privacidad no se publican nombres de donadores, el lugar exacto de las donaciones en especie ni archivos de evidencia.</p>
+      <p className="mt-6 text-sm text-slate-600">Por privacidad no se publican nombres de donadores, el lugar exacto de las donaciones en especie ni archivos de evidencia.</p>
     </main>
   );
 }
