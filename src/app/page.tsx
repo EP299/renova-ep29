@@ -30,6 +30,7 @@ export default function Home() {
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/campanas" className="rounded-full bg-emerald-300 px-6 py-3 font-semibold text-emerald-950 hover:bg-emerald-200">Ver campañas</Link>
             <Link href="/verificar" className="rounded-full border border-emerald-300/70 px-6 py-3 font-semibold text-white hover:bg-white/10">Verificar un sello</Link>
+            <a href="#entrar" className="rounded-full border border-emerald-300/70 px-6 py-3 font-semibold text-white hover:bg-white/10">Entrar como…</a>
           </div>
         </div>
         <svg aria-hidden="true" viewBox="0 0 1440 90" preserveAspectRatio="none" className="absolute bottom-0 left-0 h-14 w-full text-[var(--background)] sm:h-20" fill="currentColor">
@@ -60,7 +61,7 @@ export default function Home() {
         </dl>
         <p className="mt-2 text-xs text-slate-500">Cifras de la presentación institucional de la fundación.</p>
 
-        <h2 className="mt-14 text-2xl font-semibold text-emerald-900">Entrar como</h2>
+        <h2 id="entrar" className="mt-14 scroll-mt-4 text-2xl font-semibold text-emerald-900">Entrar como</h2>
         <ul className="mt-4 grid gap-4 sm:grid-cols-2">
           {Object.values(ROLES).map((r) => (
             <li key={r.path}>
