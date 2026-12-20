@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { transparenciaCampana } from "@/lib/dominio/transparencia";
 import { ETIQUETA_ESPECIE, especiePublica } from "@/lib/dominio/especie";
 import { urlContrato, urlTx } from "@/lib/explorer";
+import Cargando from "@/components/Cargando";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ESTADO_HITO: Record<string, string> = {
@@ -122,5 +123,5 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido params={params} /></Suspense>;
 }

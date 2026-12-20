@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { exigirDonadorVerificado } from "@/lib/auth/donador";
 import { db } from "@/lib/db";
 import FormularioEspecie from "./FormularioEspecie";
+import Cargando from "@/components/Cargando";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,5 +27,5 @@ async function Contenido({ searchParams }: { searchParams: Promise<{ campana?: s
 }
 
 export default function Page({ searchParams }: { searchParams: Promise<{ campana?: string }> }) {
-  return <Suspense fallback={null}><Contenido searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido searchParams={searchParams} /></Suspense>;
 }

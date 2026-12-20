@@ -8,6 +8,7 @@ import { urlLectura } from "@/lib/storage";
 import LineaTiempo from "@/components/especie/LineaTiempo";
 import AccionEspecie from "@/components/especie/AccionEspecie";
 import CancelarEspecie from "./AccionDonador";
+import Cargando from "@/components/Cargando";
 
 async function Contenido() {
   await connection();
@@ -49,5 +50,5 @@ async function Contenido() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Contenido /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido /></Suspense>;
 }

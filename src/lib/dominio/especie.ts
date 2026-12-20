@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 type Consulta = { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> };
 export type Ejecutor = Consulta & {
   connect?: () => Promise<Consulta & { release: () => void }>;
+  release?: () => void;
 };
 
 export class ErrorEspecie extends Error {}
@@ -75,7 +76,8 @@ export type MovimientoCustodia = {
 };
 
 async function enTransaccion<T>(ex: Ejecutor, fn: (c: Consulta) => Promise<T>): Promise<T> {
-  const cli = ex.connect ? await ex.connect() : null;
+  // Un Pool tiene connect(); un cliente ya conectado (conConexion) tiene además release() y no puede volver a conectarse.
+  const cli = ex.connect && !ex.release ? await ex.connect() : null;
   const c: Consulta = cli ?? ex;
   try {
     await c.query("BEGIN");

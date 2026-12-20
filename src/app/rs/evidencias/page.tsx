@@ -6,6 +6,7 @@ import { urlLectura } from "@/lib/storage";
 import { cop } from "@/app/grupo/campanas/comun";
 import LiberarHito from "@/components/escrow/LiberarHito";
 import AccionesEvidencia from "./AccionesEvidencia";
+import Cargando from "@/components/Cargando";
 
 async function Contenido() {
   await connection();
@@ -90,5 +91,5 @@ async function Contenido() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Contenido /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido /></Suspense>;
 }

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/session";
 import { proyectosDelDonador } from "@/lib/dominio/aportes";
 import Portada from "./Portada";
+import Cargando from "@/components/Cargando";
 
 const monto = (n: number, m: string) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} ${m}`;
 
@@ -47,7 +48,7 @@ async function Contenido() {
 
 export default function Page() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<Cargando />}>
       <Contenido />
     </Suspense>
   );

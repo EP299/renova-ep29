@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { aportesDelDonadorSinCertificado, certificadosDelDonador } from "@/lib/dominio/certificados";
+import Cargando from "@/components/Cargando";
 
 const usdc = (n: number) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 7 })} USDC`;
 
@@ -35,5 +36,5 @@ async function Contenido() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Contenido /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido /></Suspense>;
 }

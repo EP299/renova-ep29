@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireRole } from "@/lib/auth/session";
 import FormularioCampana from "../FormularioCampana";
+import Cargando from "@/components/Cargando";
 
 async function Contenido() {
   await connection();
@@ -15,5 +16,5 @@ async function Contenido() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Contenido /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido /></Suspense>;
 }

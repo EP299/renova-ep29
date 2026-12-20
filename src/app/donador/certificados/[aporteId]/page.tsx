@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { certificadoDelDonador } from "@/lib/dominio/certificados";
 import { urlTx } from "@/lib/explorer";
 import ImprimirBoton from "@/components/habilitacion/ImprimirBoton";
+import Cargando from "@/components/Cargando";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,5 +46,5 @@ async function Contenido({ params }: { params: Promise<{ aporteId: string }> }) 
 }
 
 export default function Page({ params }: { params: Promise<{ aporteId: string }> }) {
-  return <Suspense fallback={null}><Contenido params={params} /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido params={params} /></Suspense>;
 }

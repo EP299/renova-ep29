@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { listarCampanasPublicas, montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
 import { cop } from "@/app/grupo/campanas/comun";
+import Cargando from "@/components/Cargando";
 
 async function Contenido() {
   await connection();
@@ -44,5 +45,5 @@ async function Contenido() {
 }
 
 export default function Page() {
-  return <Suspense fallback={null}><Contenido /></Suspense>;
+  return <Suspense fallback={<Cargando />}><Contenido /></Suspense>;
 }
