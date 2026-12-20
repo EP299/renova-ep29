@@ -39,7 +39,10 @@ async function Contenido() {
       </section>
 
       <section className="mt-10">
-        <h2 className="text-lg font-semibold">Donaciones</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Donaciones</h2>
+          <a href="/api/seguimiento/csv" download className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">Descargar CSV</a>
+        </div>
         <dl className="mt-3 grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Recibido</dt><dd className="text-xl font-semibold text-emerald-700">{usdc(s.totales.recibido)}</dd></div>
           <div className="rounded-xl border border-slate-200 p-4"><dt className="text-xs text-slate-500">Liberado</dt><dd className="text-xl font-semibold">{usdc(s.totales.liberado)}</dd></div>

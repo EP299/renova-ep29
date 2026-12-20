@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
-import { seguimientoDonaciones, transparenciaCampana } from "../src/lib/dominio/transparencia.ts";
+import { seguimientoDonaciones, transparenciaCampana, movimientosSeguimiento } from "../src/lib/dominio/transparencia.ts";
+import { aCsv } from "../src/lib/csv.ts";
 import { bandejaPendientes } from "../src/lib/dominio/bandeja.ts";
 
 const db = new PGlite();
@@ -97,6 +98,25 @@ await check("bandeja: cuenta lo que espera acción de RS", async () => {
   eq(p.evidencias, 1, "evidencia por revisar");
   eq(p.donadores, 1, "donador pendiente");
   eq(p.certificados, 5, "aportes confirmados sin certificado (100, 50, 20, 30 y 999)");
+});
+
+await check("CSV: una fila por aporte confirmado y por liberación, solo de campañas públicas", async () => {
+  const m = await movimientosSeguimiento(client);
+  const ap = m.filter((x) => x.tipo === "aporte"), li = m.filter((x) => x.tipo === "liberacion");
+  eq(ap.length, 4, "aportes confirmados de campañas públicas (100, 50, 20, 30)");
+  eq(li.length, 2, "hitos liberados (c1 y c3)");
+  eq(ap.reduce((s, x) => s + x.monto, 0), 200, "suma de aportes = total recibido");
+  eq(m.some((x) => x.campana === "No pública"), false, "sin campañas no públicas");
+  eq(li.find((x) => x.campana === "Uno").monto, 100, "400000 COP / 4000");
+  eq(li.find((x) => x.campana === "Sin tasa").moneda, "COP", "sin tasa se queda en COP");
+});
+await check("CSV: escapa comillas y comas, neutraliza fórmulas y lleva BOM", async () => {
+  const t = aCsv(["a", "b"], [['=HYPERLINK("x")', 'dice "hola", ok'], ["+1", null], ["Normal", 2.5]]);
+  eq(t.startsWith("\uFEFFa,b\r\n"), true, "BOM y encabezado");
+  eq(t.includes("\"'=HYPERLINK(\"\"x\"\")\""), true, "fórmula neutralizada y comillas duplicadas");
+  eq(t.includes('"dice ""hola"", ok"'), true, "comas y comillas");
+  eq(t.includes("'+1,\r\n"), true, "+ neutralizado y null vacío");
+  eq(t.includes("Normal,2.5\r\n"), true, "fila normal");
 });
 
 const fallos = resultados.filter(([ok]) => !ok);
