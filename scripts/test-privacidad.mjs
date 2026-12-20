@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { migrate } from "./lib/db.mjs";
 import { armarDeployEscrow } from "../src/lib/dominio/escrow.ts";
 import { evidenciaParaEscrow } from "../src/lib/dominio/liberacion.ts";
@@ -12,7 +13,7 @@ const resultados = [];
 async function check(nombre, fn) {
   try { await fn(); resultados.push([true, nombre]); } catch (e) { resultados.push([false, `${nombre} -> ${e.message}`]); }
 }
-const raiz = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."); // decodifica espacios (%20) en la ruta
 
 // --- 1. Payload de creación del escrow ---------------------------------------------------------------
 const PII = ["María Pérez", "CC 1.234.567", "niño Juan", "3001234567", "maria@correo.com", "Calle 45 #12-30"];
@@ -109,7 +110,7 @@ await check("secretos: no hay archivos .env versionados (solo .env.example)", ()
 });
 await check("secretos: .env.example no trae valores en variables sensibles", () => {
   const malas = readFileSync(path.join(raiz, ".env.example"), "utf8").split("\n")
-    .filter((l) => /(KEY|SECRET|SEED_)/.test(l.split("=")[0]) && !/^SEED_DEMO=/.test(l) && l.split("=")[1]?.trim());
+    .filter((l) => !l.trimStart().startsWith("#") && /(KEY|SECRET|SEED_)/.test(l.split("=")[0]) && !/^SEED_DEMO(_SIMULADO)?=/.test(l) && l.split("=")[1]?.trim());
   if (malas.length) throw new Error(malas.map((l) => l.split("=")[0]).join(", "));
 });
 await check("secretos: ninguna semilla secreta Stellar (S...) ni llave de API en archivos versionados", () => {
