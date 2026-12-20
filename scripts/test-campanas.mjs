@@ -144,6 +144,31 @@ await check("enviarARevision desde borrador (2 pasos)", async () => {
   if ((await estado(id2)) !== "en_revision") throw new Error("estado");
 });
 
+// RF-45: línea temática y ODS (#77)
+const CLAS = async (idc) => (await pg.query("SELECT linea_tematica, ods FROM campana WHERE id=$1", [idc])).rows[0];
+let idc;
+await check("clasificación: se guarda línea y ODS (ordenados, sin repetir)", async () => {
+  idc = await crearBorrador(client, g.id, { ...OK, lineaTematica: "Economía circular", ods: ["12", "4", "12", "17"] }, u.id);
+  const r = await CLAS(idc);
+  if (r.linea_tematica !== "Economía circular" || r.ods.join() !== "4,12,17") throw new Error(JSON.stringify(r));
+});
+await check("clasificación: es opcional (sin datos queda vacía)", async () => {
+  const d = await crearBorrador(client, g.id, OK, u.id);
+  const r = await CLAS(d);
+  if (r.linea_tematica !== null || r.ods !== null) throw new Error(JSON.stringify(r));
+});
+await rechaza("clasificación: rechaza una línea que no es de la fundación", () => crearBorrador(client, g.id, { ...OK, lineaTematica: "Minería" }, u.id), /línea temática/);
+await rechaza("clasificación: rechaza un ODS fuera de los de la fundación", () => crearBorrador(client, g.id, { ...OK, ods: ["4", "9"] }, u.id), /ODS/);
+await check("clasificación: se puede cambiar y quitar al editar", async () => {
+  await actualizarCampana(client, idc, { ...OK, lineaTematica: "Conservación", ods: ["13"] });
+  let r = await CLAS(idc);
+  if (r.linea_tematica !== "Conservación" || r.ods.join() !== "13") throw new Error(JSON.stringify(r));
+  await actualizarCampana(client, idc, { ...OK, lineaTematica: null, ods: [] });
+  r = await CLAS(idc);
+  if (r.linea_tematica !== null || r.ods !== null) throw new Error(JSON.stringify(r));
+});
+await rechaza("clasificación: la base también rechaza valores inválidos", () => pg.query("UPDATE campana SET ods='{9}' WHERE id=$1", [idc]), /check|constraint/i);
+
 let fallos = 0;
 for (const [ok, n] of res) { console.log(`${ok ? "OK  " : "FAIL"} ${n}`); if (!ok) fallos++; }
 console.log(`\n${res.length - fallos}/${res.length} pruebas correctas`);

@@ -15,7 +15,7 @@ export type PerfilOrganizacion = {
   motivo: string | null;
   actividades: string | null;
   fotoId: string | null;
-  campanas: { id: string; titulo: string; estado: string; portadaId: string | null; evidenciasAprobadas: number; hitosLiberados: number }[];
+  campanas: { id: string; titulo: string; estado: string; portadaId: string | null; lineaTematica: string | null; ods: string[]; evidenciasAprobadas: number; hitosLiberados: number }[];
   /** Evidencias aprobadas y aptas para mostrar (sin datos personales de menores). */
   evidenciasAprobadas: number;
   hitosLiberados: number;
@@ -35,7 +35,7 @@ export async function perfilOrganizacion(ex: Consulta, grupoId: string): Promise
   )).rows[0];
   if (!g) return null;
   const camp = (await ex.query(
-    "SELECT id, titulo, estado, portada_id FROM campana WHERE grupo_id = $1 AND estado = ANY($2::text[]) ORDER BY publicada_en DESC NULLS LAST, titulo",
+    "SELECT id, titulo, estado, portada_id, linea_tematica, ods FROM campana WHERE grupo_id = $1 AND estado = ANY($2::text[]) ORDER BY publicada_en DESC NULLS LAST, titulo",
     [grupoId, ESTADOS_PUBLICOS],
   )).rows;
   if (camp.length === 0) return null;
@@ -69,7 +69,7 @@ export async function perfilOrganizacion(ex: Consulta, grupoId: string): Promise
     actividades: (g.actividades as string | null) ?? null,
     fotoId: (g.foto_id as string | null) ?? null,
     campanas: camp.map((c) => ({
-      id: c.id as string, titulo: c.titulo as string, estado: c.estado as string, portadaId: (c.portada_id as string | null) ?? null,
+      id: c.id as string, titulo: c.titulo as string, estado: c.estado as string, portadaId: (c.portada_id as string | null) ?? null, lineaTematica: (c.linea_tematica as string | null) ?? null, ods: (c.ods as string[] | null) ?? [],
       evidenciasAprobadas: evMap.get(c.id as string) ?? 0, hitosLiberados: hiMap.get(c.id as string) ?? 0,
     })),
     evidenciasAprobadas: Number(ev.rows[0].n),

@@ -6,6 +6,7 @@ import { listarCampanasPublicas, montoFondeado, type Ejecutor } from "@/lib/domi
 import { pesos } from "@/lib/formato";
 import Cargando from "@/components/Cargando";
 import Portada from "@/components/Portada";
+import Etiquetas from "@/components/Etiquetas";
 
 async function Contenido() {
   await connection();
@@ -30,6 +31,7 @@ async function Contenido() {
                   {c.estado === "publicada" && <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">Recibe donaciones</span>}
                 </div>
                 <p className="text-sm text-slate-600">{c.nombre_organizacion}</p>
+                <Etiquetas linea={c.linea_tematica} ods={c.ods} />
                 <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                   <dt className="text-slate-600">Meta (personas o unidades)</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>
                   <dt className="text-slate-600">Presupuesto</dt><dd>{pesos(c.presupuesto)}</dd>

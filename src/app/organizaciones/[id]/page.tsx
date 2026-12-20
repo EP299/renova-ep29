@@ -7,6 +7,7 @@ import { perfilOrganizacion } from "@/lib/dominio/perfil";
 import { transparenciaCampana } from "@/lib/dominio/transparencia";
 import Cargando from "@/components/Cargando";
 import Portada from "@/components/Portada";
+import Etiquetas from "@/components/Etiquetas";
 
 const usdc = (n: number) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 2 })} USDC`;
 const ETIQUETA: Record<string, string> = { publicada: "Recibiendo aportes", en_ejecucion: "En ejecución", completada: "Completada" };
@@ -62,6 +63,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
             <div className="p-4 text-sm">
               <Link href={`/campanas/${c.id}`} className="text-base font-semibold text-emerald-700 underline">{c.titulo}</Link>
               <p className="mt-1 text-slate-600">{ETIQUETA[c.estado] ?? c.estado}</p>
+              <Etiquetas linea={c.lineaTematica} ods={c.ods} />
               <p className="mt-1 text-slate-600">{c.hitosLiberados} {c.hitosLiberados === 1 ? "hito liberado" : "hitos liberados"} · {c.evidenciasAprobadas} {c.evidenciasAprobadas === 1 ? "evidencia aprobada" : "evidencias aprobadas"}</p>
               <Link href={`/campanas/${c.id}/transparencia`} className="mt-2 inline-block text-slate-700 underline">Ver transparencia y evidencias</Link>
             </div>

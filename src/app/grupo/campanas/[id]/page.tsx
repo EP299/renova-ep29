@@ -44,6 +44,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         reenvio={c.estado === "rechazada"}
         inicial={{
           id, titulo: c.titulo, descripcion: c.descripcion ?? "", meta: String(Number(c.meta)), presupuesto: String(Number(c.presupuesto)),
+          lineaTematica: c.linea_tematica ?? "", ods: c.ods ?? [],
           entregables: ent.length ? ent.map((e) => e.descripcion) : [""],
           hitos: hit.length ? hit.map((h) => ({ descripcion: h.descripcion, monto: String(Number(h.monto)) })) : [{ descripcion: "", monto: "" }],
         }}
