@@ -30,6 +30,7 @@
     "test:privacidad": "node scripts/test-privacidad.mjs",
     "test:seguimiento": "node scripts/test-seguimiento.mjs",
     "test:parametros": "node scripts/test-parametros.mjs",
+    "test:perfil": "node scripts/test-perfil.mjs",
     "test:transparencia": "node scripts/test-transparencia.mjs"
   },
   "dependencies": {

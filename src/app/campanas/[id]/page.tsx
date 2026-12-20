@@ -17,7 +17,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   // Sin datos de contacto: solo nombre de la organización y su wallet pública (para verificar el sello).
   const c = (await db().query(
     `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion,
-            g.nombre_organizacion, g.estado_habilitacion, u.wallet
+            g.id AS grupo_id, g.nombre_organizacion, g.estado_habilitacion, u.wallet
      FROM campana c JOIN grupo g ON g.id = c.grupo_id JOIN usuario u ON u.id = g.usuario_id
      WHERE c.id = $1 AND c.estado IN ('publicada','en_ejecucion','completada')`, [id],
   )).rows[0];
@@ -35,7 +35,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         {c.estado === "en_ejecucion" && <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
       </div>
       <p className="mt-1 text-slate-600">
-        {c.nombre_organizacion}
+        <Link href={`/organizaciones/${c.grupo_id}`} className="underline">{c.nombre_organizacion}</Link>
         {c.estado_habilitacion === "habilitado" && <> · <Link href={`/verificar?wallet=${encodeURIComponent(c.wallet)}`} className="text-emerald-700 underline">Verificar Sello Renova</Link></>}
       </p>
       <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
