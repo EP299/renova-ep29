@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { listarCampanasPublicas, montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
 import { pesos } from "@/lib/formato";
 import Cargando from "@/components/Cargando";
+import Portada from "@/components/Portada";
 
 async function Contenido() {
   await connection();
@@ -20,7 +21,9 @@ async function Contenido() {
           const pct = Math.min(100, Math.round((fondeos[i] / Number(c.presupuesto)) * 100));
           return (
             <li key={c.id}>
-              <Link href={`/campanas/${c.id}`} className="block rounded-xl border border-slate-200 p-5 hover:border-emerald-600 hover:bg-slate-50">
+              <Link href={`/campanas/${c.id}`} className="block overflow-hidden rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-slate-50">
+                <Portada id={c.portada_id} nombre={c.titulo} className="aspect-[16/9] w-full" />
+                <div className="p-5">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="text-lg font-semibold">{c.titulo}</h2>
                   {c.estado === "en_ejecucion" && <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
@@ -36,6 +39,7 @@ async function Contenido() {
                   <div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-1 text-sm text-slate-600">{pesos(fondeos[i])} de {pesos(c.presupuesto)} ({pct}%)</p>
+                </div>
               </Link>
             </li>
           );

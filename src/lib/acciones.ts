@@ -4,6 +4,7 @@ export const ACCIONES_GRUPO: Accion[] = [
   { href: "/grupo/progreso", titulo: "Mi fortalecimiento", detalle: "Cursos completados y estado de habilitación" },
   { href: "/grupo/sello", titulo: "Mi Sello Renova", detalle: "Activar el sello y ver el certificado" },
   { href: "/grupo/campanas", titulo: "Mis campañas", detalle: "Crear, editar y enviar a revisión" },
+  { href: "/grupo/perfil", titulo: "Mi perfil público", detalle: "Foto, motivo y actividades que ven los donadores" },
   { href: "/grupo/especie", titulo: "Donaciones en especie", detalle: "Confirmar la recepción de lo que donan a tus campañas" },
 ];
 

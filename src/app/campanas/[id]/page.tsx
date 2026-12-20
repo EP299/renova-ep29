@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth/session";
 import { montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
 import { aUsdc, pesos } from "@/lib/formato";
 import Cargando from "@/components/Cargando";
+import Portada from "@/components/Portada";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -16,8 +17,8 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   if (!UUID.test(id)) notFound();
   // Sin datos de contacto: solo nombre de la organización y su wallet pública (para verificar el sello).
   const c = (await db().query(
-    `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.tasa_cop_usdc,
-            g.id AS grupo_id, g.nombre_organizacion, g.estado_habilitacion, u.wallet
+    `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.tasa_cop_usdc, c.portada_id,
+            g.id AS grupo_id, g.nombre_organizacion, g.estado_habilitacion, g.foto_id, u.wallet
      FROM campana c JOIN grupo g ON g.id = c.grupo_id JOIN usuario u ON u.id = g.usuario_id
      WHERE c.id = $1 AND c.estado IN ('publicada','en_ejecucion','completada')`, [id],
   )).rows[0];
@@ -30,11 +31,13 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
       <Link href="/campanas" className="text-sm text-emerald-700 underline">← Todas las campañas</Link>
+      {c.portada_id && <Portada id={c.portada_id} nombre={c.titulo} className="mt-3 aspect-[16/9] w-full rounded-xl" />}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="text-3xl font-bold">{c.titulo}</h1>
         {c.estado === "en_ejecucion" && <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">En ejecución</span>}
       </div>
-      <p className="mt-1 text-slate-600">
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-slate-600">
+        {c.foto_id && <Portada id={c.foto_id} nombre={c.nombre_organizacion} className="h-7 w-7 rounded-full" />}
         <Link href={`/organizaciones/${c.grupo_id}`} className="underline">{c.nombre_organizacion}</Link>
         {c.estado_habilitacion === "habilitado" && <> · <Link href={`/verificar?wallet=${encodeURIComponent(c.wallet)}`} className="text-emerald-700 underline">Verificar Sello Renova</Link></>}
       </p>

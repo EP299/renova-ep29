@@ -247,7 +247,7 @@ export async function montoFondeado(db: Ejecutor, campanaId: string): Promise<nu
 /** Listado público: solo publicada y en_ejecucion; nunca datos de contacto. */
 export async function listarCampanasPublicas(db: Ejecutor) {
   const r = await db.query(
-    `SELECT c.id, c.titulo, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, g.nombre_organizacion
+    `SELECT c.id, c.titulo, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.portada_id, g.nombre_organizacion
      FROM campana c JOIN grupo g ON g.id = c.grupo_id
      WHERE c.estado IN ('publicada','en_ejecucion') ORDER BY c.publicada_en DESC NULLS LAST`,
   );

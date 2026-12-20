@@ -7,6 +7,7 @@ import { ESTADOS_EDITABLES, type Estado } from "@/lib/dominio/campanas";
 import FormularioCampana from "../FormularioCampana";
 import { Badge } from "../comun";
 import Cargando from "@/components/Cargando";
+import SubirImagen from "@/components/SubirImagen";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,6 +36,9 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <p className="mt-2 text-xs">Corrige la campaña y vuelve a enviarla (quedará pendiente de aprobación).</p>
         </section>
       )}
+      <div className="mt-6">
+        <SubirImagen destino={id} actualId={c.portada_id} etiqueta="Portada de la campaña" ayuda="La imagen que verán los donadores en la lista y en la página de la campaña. Se muestra cuando la campaña se publique." />
+      </div>
       <FormularioCampana
         soloLectura={!editable}
         reenvio={c.estado === "rechazada"}
