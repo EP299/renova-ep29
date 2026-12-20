@@ -66,13 +66,13 @@ const PARAMETROS = [
   ["tasa_cop_usdc", "4000"],
 ];
 
-export async function upsertUsuario(client, rol, wallet, nombre) {
+export async function upsertUsuario(client, rol, wallet, nombre, rolesAceptados = [rol]) {
   await client.query(
     "INSERT INTO usuario (rol, wallet, nombre) VALUES ($1, $2, $3) ON CONFLICT (wallet) DO NOTHING",
     [rol, wallet, nombre],
   );
   const { rows } = await client.query("SELECT id, rol FROM usuario WHERE wallet = $1", [wallet]);
-  if (rows[0].rol !== rol) {
+  if (!rolesAceptados.includes(rows[0].rol)) {
     throw new Error(`La wallet ya existe con otro rol (${rows[0].rol}, se esperaba ${rol}).`);
   }
   return rows[0].id;
@@ -106,7 +106,10 @@ export async function seed(client, opts = {}) {
       // La wallet es única por usuario: si es la misma, el admin (que puede todo) actúa como RS.
       rsId = adminId;
       warn("SEED_RS_WALLET igual a SEED_ADMIN_WALLET: el admin actúa como RS (no se crea usuario rs aparte).");
-    } else if (rsWallet) rsId = await upsertUsuario(client, "rs", rsWallet, "Reciclando Sonrisas");
+    } else if (rsWallet) {
+      // Si esa wallet ya era admin (p. ej. se cambió SEED_ADMIN_WALLET), el admin sigue actuando como RS.
+      rsId = await upsertUsuario(client, "rs", rsWallet, "Reciclando Sonrisas", ["rs", "admin"]);
+    }
     else warn("SEED_RS_WALLET no definida: no se crea el usuario rs.");
 
     if (opts.demo) {
