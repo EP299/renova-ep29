@@ -17,7 +17,7 @@ const check = async (nombre, fn) => { try { await fn(); res.push([true, nombre])
 const correr = () => seed(client, { demo: true, simulado: true, env: ENV, warn: () => {} });
 
 const r1 = await correr();
-const TABLAS = ["usuario", "grupo", "campana", "hito", "aporte", "atribucion", "evidencia", "certificado_donacion", "donacion_especie", "movimiento_custodia", "historial_estado", "donador"];
+const TABLAS = ["usuario", "grupo", "campana", "imagen", "hito", "aporte", "atribucion", "evidencia", "certificado_donacion", "donacion_especie", "movimiento_custodia", "historial_estado", "donador"];
 
 await check("1. se crean 5 campañas simuladas en estados variados", async () => {
   eq(r1.simulado.campanas.length, 5, "campañas");
@@ -76,6 +76,24 @@ await check("10. sin SEED_DEMO_SIMULADO no se crea nada simulado", async () => {
   await seed(c2, { demo: true, env: ENV, warn: () => {} });
   eq((await d2.query("SELECT count(*)::int n FROM aporte")).rows[0].n, 0, "aportes");
   eq((await d2.query("SELECT count(*)::int n FROM grupo WHERE nombre_organizacion LIKE '%(simulado)'")).rows[0].n, 0, "grupo");
+});
+
+await check("portadas de demo: cada campaña simulada tiene su foto y es idempotente (#81)", async () => {
+  const sin = await q("SELECT titulo FROM campana c JOIN grupo g ON g.id=c.grupo_id WHERE g.nombre_organizacion LIKE '%(simulado)' AND c.portada_id IS NULL");
+  eq(sin.length, 0, `campañas simuladas sin portada: ${sin.map((x) => x.titulo).join(", ")}`);
+  const im = await q("SELECT mime, bytes, consentimiento FROM imagen");
+  if (im.length < 5 || im.some((x) => x.mime !== "image/jpeg" || x.bytes > 1572864 || !x.consentimiento)) throw new Error("imágenes inválidas");
+  const antes = await n("imagen");
+  await correr();
+  eq(await n("imagen"), antes, "imágenes tras repetir el seed");
+});
+await check("portadas de demo: no pisan una portada que el grupo ya subió", async () => {
+  const c = (await q("SELECT id FROM campana WHERE titulo LIKE 'Huerta comunitaria%'"))[0].id;
+  const u = (await q("SELECT g.usuario_id FROM campana c JOIN grupo g ON g.id=c.grupo_id WHERE c.id=$1", [c]))[0].usuario_id;
+  const propia = (await q("INSERT INTO imagen (datos, mime, sha256, bytes, subida_por, consentimiento) VALUES ('\\x00','image/png','x',1,$1,true) RETURNING id", [u]))[0].id;
+  await q("UPDATE campana SET portada_id=$2 WHERE id=$1", [c, propia]);
+  await correr();
+  eq((await q("SELECT portada_id FROM campana WHERE id=$1", [c]))[0].portada_id, propia, "portada propia");
 });
 
 let f = 0;
