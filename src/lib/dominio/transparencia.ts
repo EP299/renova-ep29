@@ -134,3 +134,33 @@ export async function seguimientoDonaciones(ex: Consulta): Promise<SeguimientoRS
   }));
   return { campanas, donadores, totales };
 }
+
+// ---- Exportación de RS (RF-41) ----
+// Una fila por aporte confirmado o por liberación de hito, de las mismas campañas y con las mismas reglas que los totales.
+// No incluye donadores: solo campaña, monto, estado y hash de la transacción.
+
+export type MovimientoRS = {
+  fecha: Date | null;
+  campana: string;
+  organizacion: string;
+  tipo: "aporte" | "liberacion";
+  monto: number;
+  moneda: "COP" | "USDC";
+  estado: string;
+  txHash: string | null;
+};
+
+export async function movimientosSeguimiento(ex: Consulta): Promise<MovimientoRS[]> {
+  const ids = (await ex.query(
+    `SELECT c.id FROM campana c WHERE c.estado = ANY($1::text[]) ORDER BY c.titulo`, [ESTADOS_TRANSPARENCIA],
+  )).rows.map((r) => r.id as string);
+  const ts = (await Promise.all(ids.map((id) => transparenciaCampana(ex, id)))).filter((t): t is Transparencia => t !== null);
+  const filas: MovimientoRS[] = [];
+  for (const t of ts) {
+    for (const a of t.aportes)
+      filas.push({ fecha: a.fecha, campana: t.titulo, organizacion: t.organizacion, tipo: "aporte", monto: a.monto, moneda: "USDC", estado: "confirmado", txHash: a.txHash });
+    for (const h of t.hitos.filter((x) => x.estado === "liberado"))
+      filas.push({ fecha: h.liberadoEn, campana: t.titulo, organizacion: t.organizacion, tipo: "liberacion", monto: h.monto, moneda: t.moneda, estado: "liberado", txHash: h.releaseTxHash });
+  }
+  return filas.sort((a, b) => (a.fecha?.getTime() ?? 0) - (b.fecha?.getTime() ?? 0));
+}
