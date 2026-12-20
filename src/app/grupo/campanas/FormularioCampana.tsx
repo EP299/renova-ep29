@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { pesos } from "@/lib/formato";
+import { LINEAS_TEMATICAS, ODS_FUNDACION } from "@/lib/dominio/campanas";
 
-type Inicial = { id?: string; titulo: string; descripcion: string; meta: string; presupuesto: string; entregables: string[]; hitos: { descripcion: string; monto: string }[] };
+type Inicial = { id?: string; titulo: string; descripcion: string; meta: string; presupuesto: string; lineaTematica: string; ods: string[]; entregables: string[]; hitos: { descripcion: string; monto: string }[] };
 const cop = pesos;
 
 export default function FormularioCampana({ inicial, soloLectura, reenvio }: { inicial: Inicial; soloLectura: boolean; reenvio?: boolean }) {
@@ -27,7 +28,7 @@ export default function FormularioCampana({ inicial, soloLectura, reenvio }: { i
           enviar: enviarRev,
           datos: {
             titulo: f.titulo, descripcion: f.descripcion, meta: Number(f.meta), presupuesto: Number(f.presupuesto),
-            entregables: f.entregables, hitos: f.hitos.map((h) => ({ descripcion: h.descripcion, monto: Number(h.monto) })),
+            lineaTematica: f.lineaTematica || null, ods: f.ods, entregables: f.entregables, hitos: f.hitos.map((h) => ({ descripcion: h.descripcion, monto: Number(h.monto) })),
           },
         }),
       });
@@ -54,6 +55,26 @@ export default function FormularioCampana({ inicial, soloLectura, reenvio }: { i
           <input type="number" min={1} className={campo} disabled={soloLectura} value={f.meta} onChange={(e) => setF({ ...f, meta: e.target.value })} /></label>
         <label className="block"><span className="text-sm font-medium">Presupuesto total (COP)</span>
           <input type="number" min={1} className={campo} disabled={soloLectura} value={f.presupuesto} onChange={(e) => setF({ ...f, presupuesto: e.target.value })} /></label>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block"><span className="text-sm font-medium">Línea temática (opcional)</span>
+          <select className={campo} disabled={soloLectura} value={f.lineaTematica} onChange={(e) => setF({ ...f, lineaTematica: e.target.value })}>
+            <option value="">Sin clasificar</option>
+            {LINEAS_TEMATICAS.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select></label>
+        <fieldset>
+          <legend className="text-sm font-medium">Objetivos de Desarrollo Sostenible (opcional)</legend>
+          <div className="mt-1 space-y-1">
+            {ODS_FUNDACION.map((o) => (
+              <label key={o.numero} className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" disabled={soloLectura} checked={f.ods.includes(o.numero)}
+                  onChange={(e) => setF({ ...f, ods: e.target.checked ? [...f.ods, o.numero] : f.ods.filter((x) => x !== o.numero) })} />
+                <span>ODS {o.numero}: {o.nombre}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       </div>
 
       <fieldset className="space-y-2">

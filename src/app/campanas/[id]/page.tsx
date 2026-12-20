@@ -8,6 +8,7 @@ import { montoFondeado, type Ejecutor } from "@/lib/dominio/campanas";
 import { aUsdc, pesos } from "@/lib/formato";
 import Cargando from "@/components/Cargando";
 import Portada from "@/components/Portada";
+import Etiquetas from "@/components/Etiquetas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,7 +18,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   if (!UUID.test(id)) notFound();
   // Sin datos de contacto: solo nombre de la organización y su wallet pública (para verificar el sello).
   const c = (await db().query(
-    `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.tasa_cop_usdc, c.portada_id,
+    `SELECT c.id, c.titulo, c.descripcion, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.tasa_cop_usdc, c.portada_id, c.linea_tematica, c.ods,
             g.id AS grupo_id, g.nombre_organizacion, g.estado_habilitacion, g.foto_id, u.wallet
      FROM campana c JOIN grupo g ON g.id = c.grupo_id JOIN usuario u ON u.id = g.usuario_id
      WHERE c.id = $1 AND c.estado IN ('publicada','en_ejecucion','completada')`, [id],
@@ -41,6 +42,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
         <Link href={`/organizaciones/${c.grupo_id}`} className="underline">{c.nombre_organizacion}</Link>
         {c.estado_habilitacion === "habilitado" && <> · <Link href={`/verificar?wallet=${encodeURIComponent(c.wallet)}`} className="text-emerald-700 underline">Verificar Sello Renova</Link></>}
       </p>
+      <Etiquetas linea={c.linea_tematica} ods={c.ods} />
       <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-slate-600">Meta (personas o unidades)</dt><dd>{Number(c.meta).toLocaleString("es-CO")}</dd>

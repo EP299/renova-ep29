@@ -14,7 +14,7 @@ El problema de fondo es de confianza: quien dona a una organización pequeña no
 
 1. **Fortalecimiento:** Reciclando Sonrisas marca los cursos completados por cada grupo beneficiario.
 2. **Habilitación:** al completar todos los cursos, el grupo recibe el **Sello Renova**, un activo en Stellar que cualquiera puede verificar.
-3. **Campaña:** el grupo propone su proyecto (meta, presupuesto, entregables e hitos de pago) y la fundación lo aprueba.
+3. **Campaña:** el grupo propone su proyecto (meta, presupuesto, entregables e hitos de pago), lo clasifica por línea temática y ODS de la fundación (opcional) y la fundación lo aprueba.
 4. **Donación protegida:** los aportes quedan en un escrow y se liberan por hito cuando el grupo sube evidencia y la fundación la aprueba.
 5. **Transparencia:** donantes y fundación ven cuánto entró, cuánto se liberó y con qué evidencia.
 6. **Perfil público:** cada grupo tiene una página con su foto, por qué lo hace, qué hace y sus campañas (portada, estado, hitos liberados y evidencias aprobadas).

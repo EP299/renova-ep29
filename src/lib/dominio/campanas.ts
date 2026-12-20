@@ -9,6 +9,16 @@ export type Actor = "grupo" | "rs";
 
 export class ErrorDominio extends Error {}
 
+/** RF-45: líneas temáticas y ODS de la fundación (opcionales en cada campaña). */
+export const LINEAS_TEMATICAS = ["Conservación", "Economía circular", "Turismo sostenible", "Desarrollo territorial"] as const;
+export const ODS_FUNDACION: { numero: string; nombre: string }[] = [
+  { numero: "4", nombre: "Educación de calidad" },
+  { numero: "11", nombre: "Ciudades y comunidades sostenibles" },
+  { numero: "12", nombre: "Producción y consumo responsables" },
+  { numero: "13", nombre: "Acción por el clima" },
+  { numero: "17", nombre: "Alianzas para lograr los objetivos" },
+];
+
 export type CampanaInput = {
   titulo: string;
   descripcion: string;
@@ -16,6 +26,8 @@ export type CampanaInput = {
   presupuesto: number;
   entregables: string[];
   hitos: { descripcion: string; monto: number }[];
+  lineaTematica?: string | null;
+  ods?: string[];
 };
 
 // SRS v0.3: "rechazada" es devolución con observaciones y el grupo puede editar y reenviar.
@@ -48,6 +60,8 @@ export function normalizar(i: CampanaInput): CampanaInput {
     presupuesto: Number(i.presupuesto),
     entregables: (i.entregables ?? []).map((e) => String(e).trim()).filter(Boolean),
     hitos: (i.hitos ?? []).map((h) => ({ descripcion: String(h.descripcion ?? "").trim(), monto: Number(h.monto) })).filter((h) => h.descripcion || h.monto),
+    lineaTematica: String(i.lineaTematica ?? "").trim() || null,
+    ods: [...new Set((Array.isArray(i.ods) ? i.ods : []).map((o) => String(o).trim()).filter(Boolean))].sort((a, b) => Number(a) - Number(b)),
   };
 }
 
@@ -57,6 +71,8 @@ export function validarBasico(i: CampanaInput): string[] {
   if (!i.titulo) e.push("El título es obligatorio.");
   if (i.titulo.length > 200) e.push("El título no puede superar 200 caracteres.");
   if (i.descripcion.length > 5000) e.push("La descripción no puede superar 5000 caracteres.");
+  if (i.lineaTematica && !(LINEAS_TEMATICAS as readonly string[]).includes(i.lineaTematica)) e.push("La línea temática no es válida.");
+  if ((i.ods ?? []).some((o) => !ODS_FUNDACION.some((d) => d.numero === o))) e.push("Algún ODS no es válido.");
   if (!Number.isFinite(i.meta) || i.meta <= 0) e.push("La meta debe ser un número mayor que cero.");
   if (!Number.isFinite(i.presupuesto) || i.presupuesto <= 0) e.push("El presupuesto debe ser un número mayor que cero.");
   if (i.entregables.length > 50 || i.hitos.length > 50) e.push("Demasiados entregables o hitos (máximo 50).");
@@ -125,8 +141,8 @@ export async function crearBorrador(db: Ejecutor, grupoId: string, input: Campan
   if (errs.length) throw new ErrorDominio(errs.join(" "));
   return conTx(db, async () => {
     const r = await db.query(
-      "INSERT INTO campana (grupo_id, titulo, descripcion, meta, presupuesto) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-      [grupoId, i.titulo, i.descripcion, i.meta, i.presupuesto],
+      "INSERT INTO campana (grupo_id, titulo, descripcion, meta, presupuesto, linea_tematica, ods) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+      [grupoId, i.titulo, i.descripcion, i.meta, i.presupuesto, i.lineaTematica, i.ods && i.ods.length ? i.ods : null],
     );
     const id = r.rows[0].id as string;
     await reemplazarHijos(db, id, i);
@@ -144,18 +160,20 @@ export async function actualizarCampana(db: Ejecutor, campanaId: string, input: 
   const errs = validarBasico(i);
   if (errs.length) throw new ErrorDominio(errs.join(" "));
   await conTx(db, async () => {
-    await db.query("UPDATE campana SET titulo=$2, descripcion=$3, meta=$4, presupuesto=$5 WHERE id=$1", [campanaId, i.titulo, i.descripcion, i.meta, i.presupuesto]);
+    await db.query("UPDATE campana SET titulo=$2, descripcion=$3, meta=$4, presupuesto=$5, linea_tematica=$6, ods=$7 WHERE id=$1",
+      [campanaId, i.titulo, i.descripcion, i.meta, i.presupuesto, i.lineaTematica, i.ods && i.ods.length ? i.ods : null]);
     await reemplazarHijos(db, campanaId, i);
   });
 }
 
 export async function cargarEntrada(db: Ejecutor, campanaId: string): Promise<CampanaInput> {
-  const c = await db.query("SELECT titulo, descripcion, meta, presupuesto FROM campana WHERE id=$1", [campanaId]);
+  const c = await db.query("SELECT titulo, descripcion, meta, presupuesto, linea_tematica, ods FROM campana WHERE id=$1", [campanaId]);
   const e = await db.query("SELECT descripcion FROM entregable WHERE campana_id=$1 ORDER BY id", [campanaId]);
   const h = await db.query("SELECT descripcion, monto FROM hito WHERE campana_id=$1 ORDER BY orden", [campanaId]);
   const r = c.rows[0];
   return {
     titulo: r.titulo, descripcion: r.descripcion ?? "", meta: Number(r.meta), presupuesto: Number(r.presupuesto),
+    lineaTematica: r.linea_tematica ?? null, ods: r.ods ?? [],
     entregables: e.rows.map((x) => x.descripcion),
     hitos: h.rows.map((x) => ({ descripcion: x.descripcion, monto: Number(x.monto) })),
   };
@@ -247,7 +265,7 @@ export async function montoFondeado(db: Ejecutor, campanaId: string): Promise<nu
 /** Listado público: solo publicada y en_ejecucion; nunca datos de contacto. */
 export async function listarCampanasPublicas(db: Ejecutor) {
   const r = await db.query(
-    `SELECT c.id, c.titulo, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.portada_id, g.nombre_organizacion
+    `SELECT c.id, c.titulo, c.estado, c.meta, c.presupuesto, c.plazo_financiacion, c.portada_id, c.linea_tematica, c.ods, g.nombre_organizacion
      FROM campana c JOIN grupo g ON g.id = c.grupo_id
      WHERE c.estado IN ('publicada','en_ejecucion') ORDER BY c.publicada_en DESC NULLS LAST`,
   );

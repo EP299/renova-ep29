@@ -28,7 +28,7 @@ const CAMPANAS = [
   {
     titulo: "Huerta comunitaria y compostaje en Soledad",
     descripcion: "Convertimos un lote baldío en una huerta con compostaje de residuos orgánicos del barrio, con jornadas de siembra para niños y niñas.",
-    linea: "Medio ambiente", ods: "{2,11,12}", estado: "en_ejecucion", presupuesto: 1200000, escrow: "A",
+    linea: "Conservación", ods: "{11,13}", estado: "en_ejecucion", presupuesto: 1200000, escrow: "A",
     entregables: ["Huerta sembrada", "Composteras instaladas"],
     hitos: [
       ["Adecuación del lote y compra de herramientas", 500000, "liberado"],
@@ -47,7 +47,7 @@ const CAMPANAS = [
   {
     titulo: "Biblioteca móvil de reciclaje",
     descripcion: "Una bicicleta-biblioteca hecha con material reciclado que lleva libros y talleres de reciclaje a las veredas.",
-    linea: "Educación", ods: "{4,12}", estado: "completada", presupuesto: 800000, escrow: "B",
+    linea: "Desarrollo territorial", ods: "{4,17}", estado: "completada", presupuesto: 800000, escrow: "B",
     entregables: ["Bicicleta-biblioteca", "Colección de 150 libros"],
     hitos: [
       ["Construcción de la bicicleta-biblioteca", 400000, "liberado"],
@@ -64,7 +64,7 @@ const CAMPANAS = [
   {
     titulo: "Uniformes y balones para la escuela de fútbol del barrio",
     descripcion: "Uniformes elaborados con tela reciclada y balones para 40 niños y niñas que entrenan en la cancha comunitaria.",
-    linea: "Deporte y cultura", ods: "{3,10}", estado: "publicada", presupuesto: 600000, escrow: "C",
+    linea: "Desarrollo territorial", ods: "{4,11}", estado: "publicada", presupuesto: 600000, escrow: "C",
     entregables: ["40 uniformes", "10 balones"],
     hitos: [
       ["Compra de tela y confección de uniformes", 400000, "pendiente"],
@@ -78,7 +78,7 @@ const CAMPANAS = [
   {
     titulo: "Taller de lutería con residuos",
     descripcion: "Taller para construir instrumentos musicales con materiales reciclados y formar una banda infantil.",
-    linea: "Cultura", ods: "{4,12}", estado: "subida", presupuesto: 500000, escrow: null,
+    linea: "Turismo sostenible", ods: "{4,11}", estado: "subida", presupuesto: 500000, escrow: null,
     entregables: ["12 instrumentos"],
     hitos: [["Materiales y herramientas", 250000, "pendiente"], ["Taller y presentación", 250000, "pendiente"]],
     aportes: [], evidencias: [], certificados: [],
@@ -87,7 +87,7 @@ const CAMPANAS = [
   {
     titulo: "Reciclaje textil para mujeres cabeza de hogar",
     descripcion: "Recolección de textiles para confeccionar bolsos y venderlos en una feria local.",
-    linea: "Economía circular", ods: "{5,8,12}", estado: "rechazada", presupuesto: 400000, escrow: null,
+    linea: "Economía circular", ods: "{12,17}", estado: "rechazada", presupuesto: 400000, escrow: null,
     entregables: ["Bolsos confeccionados"],
     hitos: [["Recolección y diseño", 400000, "pendiente"]],
     aportes: [], evidencias: [], certificados: [],
