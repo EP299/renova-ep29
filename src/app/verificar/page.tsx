@@ -47,9 +47,11 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
       <h1 className="text-3xl font-bold">Verificar Sello Renova</h1>
       <p className="mt-2 text-slate-600">Comprueba en la red Stellar si una organización tiene un Sello Renova vigente.</p>
+      <label htmlFor="wallet" className="mt-6 block text-sm font-medium">Wallet de la organización</label>
 
-      <form method="get" className="mt-6 flex flex-col gap-3 sm:flex-row">
+      <form method="get" className="mt-2 flex flex-col gap-3 sm:flex-row">
         <input
+          id="wallet"
           name="wallet"
           defaultValue={wallet}
           required
@@ -62,6 +64,13 @@ async function Contenido({ searchParams }: { searchParams: SP }) {
         />
         <button className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800">Verificar</button>
       </form>
+
+      {!wallet && process.env.SEED_GRUPO2_WALLET && (
+        <p className="mt-3 text-sm text-slate-600">
+          ¿Quieres ver un ejemplo?{" "}
+          <a className="text-emerald-700 underline" href={`/verificar?wallet=${encodeURIComponent(process.env.SEED_GRUPO2_WALLET)}`}>Verificar la organización demo (Ritmo y Reciclaje)</a>
+        </p>
+      )}
 
       {error && <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
 
