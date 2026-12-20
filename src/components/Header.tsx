@@ -28,8 +28,8 @@ async function Menu() {
   return (
     <>
       <Link href={u ? ROLES[u.rol].path : "/"} className="shrink-0 font-display text-2xl font-bold text-emerald-800">Renova</Link>
-      <div className={`order-last w-full min-w-0 ${u?.rol === "rs" ? "xl:order-none xl:w-auto xl:flex-1" : "sm:order-none sm:w-auto sm:flex-1"}`}>
-        <NavRol enlaces={u ? NAV_ROL[u.rol] : NAV_PUBLICA} etiqueta={u ? `Menú de ${ROLES[u.rol].titulo}` : "Principal"} />
+      <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1">
+        <NavRol items={u ? NAV_ROL[u.rol] : NAV_PUBLICA} etiqueta={u ? `Menú de ${ROLES[u.rol].titulo}` : "Principal"} />
       </div>
     </>
   );

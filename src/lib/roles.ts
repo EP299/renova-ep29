@@ -8,9 +8,12 @@ export const ROLES = {
 export type Rol = keyof typeof ROLES;
 
 export type EnlaceNav = { href: string; label: string };
+/** Un enlace suelto o una sección con submenú (#84, Fase 2). */
+export type GrupoNav = { label: string; hijos: EnlaceNav[] };
+export type ItemNav = EnlaceNav | GrupoNav;
 
 /** Navegación propia de cada rol (encabezado). El primer enlace es el panel y solo se marca activo en su ruta exacta. */
-export const NAV_ROL: Record<Rol, EnlaceNav[]> = {
+export const NAV_ROL: Record<Rol, ItemNav[]> = {
   grupo: [
     { href: "/grupo", label: "Panel" },
     { href: "/grupo/progreso", label: "Mi progreso" },
@@ -21,14 +24,29 @@ export const NAV_ROL: Record<Rol, EnlaceNav[]> = {
   ],
   rs: [
     { href: "/rs", label: "Panel" },
-    { href: "/rs/seguimiento", label: "Seguimiento" },
-    { href: "/rs/cursos", label: "Cursos" },
-    { href: "/rs/habilitacion", label: "Habilitación" },
-    { href: "/rs/campanas", label: "Campañas" },
-    { href: "/rs/evidencias", label: "Evidencias" },
-    { href: "/rs/certificados", label: "Certificados" },
-    { href: "/rs/especie", label: "En especie" },
-    { href: "/rs/donadores", label: "Donadores" },
+    {
+      label: "Habilitación",
+      hijos: [
+        { href: "/rs/seguimiento", label: "Seguimiento" },
+        { href: "/rs/cursos", label: "Cursos" },
+        { href: "/rs/habilitacion", label: "Habilitación" },
+      ],
+    },
+    {
+      label: "Campañas",
+      hijos: [
+        { href: "/rs/campanas", label: "Campañas" },
+        { href: "/rs/evidencias", label: "Evidencias" },
+      ],
+    },
+    {
+      label: "Donaciones",
+      hijos: [
+        { href: "/rs/donadores", label: "Donadores" },
+        { href: "/rs/certificados", label: "Certificados" },
+        { href: "/rs/especie", label: "En especie" },
+      ],
+    },
     { href: "/rs/auditoria", label: "Historial" },
   ],
   donador: [
@@ -47,7 +65,7 @@ export const NAV_ROL: Record<Rol, EnlaceNav[]> = {
   ],
 };
 
-export const NAV_PUBLICA: EnlaceNav[] = [
+export const NAV_PUBLICA: ItemNav[] = [
   { href: "/campanas", label: "Campañas" },
   { href: "/verificar", label: "Verificar sello" },
 ];
