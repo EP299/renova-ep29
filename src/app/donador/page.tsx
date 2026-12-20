@@ -6,7 +6,7 @@ import { ACCIONES_DONADOR } from "@/lib/acciones";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/session";
 import { textoCop } from "@/lib/cop";
-import { proyectosDelDonador } from "@/lib/dominio/aportes";
+import { aportesEnProceso, proyectosDelDonador } from "@/lib/dominio/aportes";
 import Portada from "./Portada";
 import Cargando from "@/components/Cargando";
 
@@ -20,13 +20,32 @@ const cop = (usdc: number, tasa: number | null) => {
 async function Contenido() {
   await connection();
   const u = await requireRole("donador");
-  const proyectos = await proyectosDelDonador(db(), u.id);
+  const [proyectos, enProceso] = await Promise.all([proyectosDelDonador(db(), u.id), aportesEnProceso(db(), u.id)]);
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
       <Link href="/" className="text-sm text-emerald-700 hover:underline">← Inicio</Link>
       <h1 className="mt-4 text-3xl font-bold">Hola, {u.nombre}</h1>
       <p className="mt-2 text-slate-600">Los proyectos que apoyas. Entra a cada uno para ver en qué se usó tu aporte.</p>
+
+      {enProceso.length > 0 && (
+        <section className="mt-8" aria-label="Aportes sin confirmar">
+          <h2 className="text-lg font-semibold">Aportes sin confirmar</h2>
+          <ul className="mt-3 space-y-2">
+            {enProceso.map((a) => (
+              <li key={a.id} className={`rounded-lg border p-3 text-sm ${a.estado === "pendiente" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+                <span className="font-medium">{a.estado === "pendiente" ? "Pendiente" : "Fallido"}</span> · {a.campana} · {monto(a.monto, "USDC")} · {new Date(a.fecha).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}
+                <span className="mt-1 block">
+                  {a.estado === "pendiente"
+                    ? "Estamos esperando la confirmación de la red. Se actualiza solo; no vuelvas a firmar."
+                    : "La red rechazó la transacción y no se registró el aporte. Puedes intentarlo de nuevo."}
+                  {a.estado === "fallido" && <> <Link className="underline" href={`/donador/donar/${a.campanaId}`}>Donar de nuevo</Link></>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {proyectos.length === 0 ? (
         <p className="mt-8 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Aún no tienes aportes confirmados.</p>
