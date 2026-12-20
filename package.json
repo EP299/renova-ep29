@@ -23,6 +23,7 @@
     "test:donaciones": "node scripts/test-donaciones.mjs",
     "test:liberacion": "node scripts/test-liberacion.mjs",
     "test:evidencias": "node scripts/test-evidencias.mjs",
+    "test:perfil": "node scripts/test-perfil.mjs",
     "test:admin": "node scripts/test-admin.mjs",
     "test:especie": "node scripts/test-especie.mjs",
     "test:ancla": "node scripts/test-ancla.mjs",
@@ -30,7 +31,6 @@
     "test:privacidad": "node scripts/test-privacidad.mjs",
     "test:seguimiento": "node scripts/test-seguimiento.mjs",
     "test:parametros": "node scripts/test-parametros.mjs",
-    "test:perfil": "node scripts/test-perfil.mjs",
     "test:transparencia": "node scripts/test-transparencia.mjs"
   },
   "dependencies": {
