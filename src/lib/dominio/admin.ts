@@ -44,12 +44,18 @@ export async function listarUsuarios(ex: Ejecutor): Promise<UsuarioAdmin[]> {
   }));
 }
 
-export async function listarAuditoria(ex: Ejecutor, limite = 100): Promise<FilaAuditoria[]> {
+/** Entidades que solo ve el administrador (cambios de roles de usuarios y parámetros); RS ve el resto (aprobaciones). */
+export const ENTIDADES_SOLO_ADMIN = ["usuario", "parametro"];
+
+export async function listarAuditoria(
+  ex: Ejecutor, limite = 100, o: { excluirEntidades?: string[] } = {},
+): Promise<FilaAuditoria[]> {
   const r = await ex.query(
     `SELECT a.id, a.fecha, a.accion, a.entidad, a.entidad_id, u.nombre AS usuario_nombre
        FROM auditoria a LEFT JOIN usuario u ON u.id = a.usuario_id
+      WHERE NOT (a.entidad = ANY($2::text[]))
       ORDER BY a.fecha DESC, a.id LIMIT $1`,
-    [limite],
+    [limite, o.excluirEntidades ?? []],
   );
   return r.rows.map((x) => ({
     id: x.id, fecha: x.fecha, accion: x.accion, entidad: x.entidad, entidadId: x.entidad_id,

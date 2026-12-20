@@ -105,9 +105,11 @@ export async function revisarHito(
     if (decision === "aprobar") {
       await db.query("UPDATE evidencia SET estado='aprobada', revisor_id=$2 WHERE hito_id=$1 AND estado='enviada'", [hitoId, revisorId]);
       await db.query("UPDATE hito SET estado='aprobado', aprobado_por=$2 WHERE id=$1", [hitoId, revisorId]);
+      await db.query("INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, 'evidencia:aprobada', 'hito', $2)", [revisorId, hitoId]);
     } else {
       await db.query("UPDATE evidencia SET estado='rechazada', motivo_rechazo=$3, revisor_id=$2 WHERE hito_id=$1 AND estado='enviada'", [hitoId, revisorId, motivo]);
       await db.query("UPDATE hito SET estado='pendiente' WHERE id=$1", [hitoId]);
+      await db.query("INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, 'evidencia:rechazada', 'hito', $2)", [revisorId, hitoId]);
     }
   });
   if (decision === "aprobar") await alAprobarHito(hitoId);

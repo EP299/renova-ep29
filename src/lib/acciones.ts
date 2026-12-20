@@ -16,6 +16,7 @@ export const ACCIONES_RS: Accion[] = [
   { href: "/rs/especie", titulo: "Donaciones en especie", detalle: "Validar o rechazar lo que registran los donadores" },
   { href: "/rs/donadores", titulo: "Donadores", detalle: "Verificar a los donadores externos" },
   { href: "/rs/campanas", titulo: "Campañas", detalle: "Revisar, aprobar o devolver campañas" },
+  { href: "/rs/auditoria", titulo: "Historial de aprobaciones", detalle: "Quién aprobó qué y cuándo" },
 ];
 
 export const ACCIONES_ADMIN: Accion[] = [

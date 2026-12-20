@@ -124,6 +124,12 @@ await check("publicar congela tasa y registra historial", async () => {
   const h = (await pg.query("SELECT 1 FROM historial_estado WHERE campana_id=$1 AND estado_anterior='aprobada' AND estado_nuevo='publicada'", [id])).rows;
   if (!h.length) throw new Error("sin historial");
 });
+await check("la bitácora registra quién cambió el estado de la campaña y quién la publicó", async () => {
+  const a = (await pg.query("SELECT accion, usuario_id FROM auditoria WHERE entidad = 'campana' AND entidad_id = $1", [id])).rows;
+  const pub = a.find((x) => x.accion === "campana:publicada");
+  if (!pub || pub.usuario_id !== rs.id) throw new Error("falta campana:publicada por RS");
+  if (!a.some((x) => x.accion === "campana:subida" && x.usuario_id === u.id)) throw new Error("falta campana:subida por el grupo");
+});
 await rechaza("publicada no se publica dos veces", () => publicarCampana(client, id, rs.id, dias(30)), /aprobada/);
 await check("listado público: solo publicada/en_ejecucion y sin contacto", async () => {
   await pg.query("UPDATE usuario SET contacto='secreto@x.co' WHERE id=$1", [u.id]);

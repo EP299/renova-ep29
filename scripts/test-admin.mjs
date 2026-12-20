@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
-import { cambiarActivo, cambiarRol, listarUsuarios, listarAuditoria } from "../src/lib/dominio/admin.ts";
+import { etiquetaAccion, etiquetaEntidad } from "../src/lib/auditoria.ts";
+import { cambiarActivo, cambiarRol, listarUsuarios, listarAuditoria, ENTIDADES_SOLO_ADMIN } from "../src/lib/dominio/admin.ts";
 
 const db = new PGlite();
 const client = {
@@ -74,6 +75,23 @@ await check("cambiar rol y auditar", async () => {
 await check("con dos admins se puede degradar uno", async () => {
   await cambiarRol(client, admin, otro, "admin");
   eq((await cambiarRol(client, admin, otro, "rs")).ok, true, "ok");
+});
+await check("RS no ve los cambios de usuarios ni de parámetros; el admin ve todo", async () => {
+  await db.query("INSERT INTO auditoria (usuario_id, accion, entidad) VALUES ($1, 'x', 'parametro')", [admin]);
+  await db.query("INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id) VALUES ($1, 'campana:aprobada', 'campana', gen_random_uuid())", [admin]);
+  const todo = await listarAuditoria(client, 100);
+  const rs = await listarAuditoria(client, 100, { excluirEntidades: ENTIDADES_SOLO_ADMIN });
+  eq(todo.some((f) => f.entidad === "usuario" || f.entidad === "parametro"), true, "el admin ve usuario/parámetro");
+  eq(rs.some((f) => ENTIDADES_SOLO_ADMIN.includes(f.entidad)), false, "RS no los ve");
+  eq(rs.some((f) => f.accion === "campana:aprobada"), true, "RS sí ve las aprobaciones");
+});
+await check("etiquetas legibles de la bitácora, con respaldo al texto original", async () => {
+  eq(etiquetaAccion("campana:aprobada"), "Aprobó la campaña", "campaña");
+  eq(etiquetaAccion("evidencia:rechazada"), "Rechazó la evidencia de un hito", "evidencia");
+  eq(etiquetaAccion("verificar_donador:verificado"), "Verificó a un donador", "donador");
+  eq(etiquetaAccion("aprobar_hito_escrow:abc123"), "Aprobó un hito en el escrow", "hito");
+  eq(etiquetaAccion("cosa_nueva:x"), "cosa_nueva:x", "desconocida se muestra igual");
+  eq(etiquetaEntidad("donacion_especie"), "Donación en especie", "entidad");
 });
 await check("listarAuditoria", async () => {
   const l = await listarAuditoria(client, 100);
