@@ -9,6 +9,17 @@ export function pasosDeBandeja(pend: { titulo: string; cantidad: number; href: s
   return pend.filter((p) => p.cantidad > 0).map((p) => ({ texto: `${p.cantidad} · ${p.titulo}`, href: p.href }));
 }
 
+/** Próximos pasos de un donador a partir de lo que su panel ya consultó. Los aportes pendientes no tienen paso: solo hay que esperar. */
+export function pasosDeDonador(confirmados: number, enProceso: { estado: string; campana: string; campanaId: string }[]): Paso[] {
+  const pasos: Paso[] = enProceso
+    .filter((a) => a.estado === "fallido")
+    .map((a) => ({ texto: `Tu aporte a «${a.campana}» falló: vuelve a intentarlo`, href: `/donador/donar/${a.campanaId}` }));
+  if (confirmados === 0 && !enProceso.some((a) => a.estado === "pendiente")) {
+    pasos.push({ texto: "Elige una campaña y haz tu primer aporte", href: "/campanas" });
+  }
+  return pasos;
+}
+
 /** Próximos pasos de un grupo, del más urgente al menos. Lista vacía = todo al día. */
 export async function pasosDeGrupo(ex: Consulta, usuarioId: string): Promise<Paso[]> {
   const g = (await ex.query("SELECT id, estado_habilitacion FROM grupo WHERE usuario_id = $1", [usuarioId])).rows[0];

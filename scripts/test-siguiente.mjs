@@ -1,7 +1,7 @@
 // "Qué sigue" en los paneles (#84, Fase 3): próximo paso de cada rol.
 import { PGlite } from "@electric-sql/pglite";
 import { migrate, seed } from "./lib/db.mjs";
-import { pasosDeGrupo, pasosDeBandeja } from "../src/lib/dominio/siguiente.ts";
+import { pasosDeGrupo, pasosDeBandeja, pasosDeDonador } from "../src/lib/dominio/siguiente.ts";
 
 const db = new PGlite();
 const client = {
@@ -65,6 +65,20 @@ await check("sin sello pide activarlo", async () => {
 await check("bandeja de RS: solo cantidades mayores que 0", async () => {
   const p = pasosDeBandeja([{ titulo: "A", cantidad: 0, href: "/a" }, { titulo: "B", cantidad: 3, href: "/b" }]);
   eq(p.length, 1, "pasos"); eq(p[0].href, "/b", "href"); incluye(p[0].texto, "3", "cantidad");
+});
+await check("donador sin aportes: invita a elegir una campaña", async () => {
+  const p = pasosDeDonador(0, []);
+  eq(p.length, 1, "pasos"); eq(p[0].href, "/campanas", "href");
+});
+await check("donador con aporte pendiente: nada que hacer, solo esperar", async () => {
+  eq(pasosDeDonador(0, [{ estado: "pendiente", campana: "X", campanaId: "c1" }]).length, 0, "pasos");
+});
+await check("donador con aporte fallido: enlace para donar de nuevo", async () => {
+  const p = pasosDeDonador(2, [{ estado: "fallido", campana: "X", campanaId: "c1" }]);
+  eq(p.length, 1, "pasos"); eq(p[0].href, "/donador/donar/c1", "href"); incluye(p[0].texto, "«X»", "texto");
+});
+await check("donador con aportes confirmados: todo al día", async () => {
+  eq(pasosDeDonador(3, []).length, 0, "pasos");
 });
 
 for (const [ok, n] of resultados) console.log(`${ok ? "OK  " : "FALLA"} ${n}`);

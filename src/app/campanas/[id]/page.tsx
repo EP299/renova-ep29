@@ -48,6 +48,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <a key={h} href={h} className="rounded-full border border-emerald-200 px-3 py-1 text-emerald-800 hover:bg-emerald-50">{t}</a>
         ))}
         <Link href={`/campanas/${c.id}/transparencia`} className="rounded-full border border-emerald-200 px-3 py-1 text-emerald-800 hover:bg-emerald-50">Transparencia →</Link>
+        <Link href={`/organizaciones/${c.grupo_id}`} className="rounded-full border border-emerald-200 px-3 py-1 text-emerald-800 hover:bg-emerald-50">Conoce a la organización →</Link>
       </nav>
       <p className="mt-4 whitespace-pre-wrap">{c.descripcion}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -80,6 +81,9 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           <Link href={sesion ? `/donador/especie/nueva?campana=${c.id}` : "/ingresar"} className="rounded-lg border border-emerald-700 px-5 py-2.5 font-medium text-emerald-800 hover:bg-emerald-50">Donar en especie</Link>
         )}
       </div>
+      {!sesion && (c.estado === "publicada" || c.estado === "en_ejecucion") && (
+        <p className="mt-3 text-sm text-slate-600">Para donar necesitas ingresar con tu wallet Stellar. <Link href="/ingresar" className="text-emerald-700 underline">Ingresar</Link></p>
+      )}
     </main>
   );
 }
