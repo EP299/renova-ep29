@@ -146,6 +146,9 @@ npm start         # ejecuta la seed antes de arrancar; si falla, el servidor arr
 | Donante Externo Verificado (`SEED_DONADOR_WALLET`) | Verificado |
 | Donante Pendiente de Verificación (`SEED_DONADOR2_WALLET`) | Pendiente |
 
+**Portadas de las campañas de demo.** Al arrancar con `SEED_DEMO=true`, las campañas de demo que no tengan portada reciben una foto de `scripts/demo-imagenes/` (se guarda en la tabla `imagen`; si el grupo sube la suya, no se toca). Son fotos libres de Unsplash, sin personas, y no son de los grupos reales:
+[huerta](https://unsplash.com/es/fotos/un-par-de-cajas-de-madera-llenas-de-tierra-GXEPGA3k7N0), [biblioteca](https://unsplash.com/es/fotos/estanteria-de-madera-marron-con-libros-fhOQfT1eVEA), [balones](https://unsplash.com/es/fotos/balon-de-futbol-blanco-y-negro-en-campo-de-cesped-dKCKiC0BQtU), [tambores](https://unsplash.com/es/fotos/fotografia-de-enfoque-selectivo-del-instrumento-djembe-marron-ekBOf6sJYYo), [textil](https://unsplash.com/es/fotos/una-mesa-cubierta-con-un-monton-de-carretes-de-hilo-de-diferentes-colores-xssNT5VjsyM) y [lutería](https://unsplash.com/es/fotos/lote-de-herramientas-manuales-surtidas-en-estante-de-madera-marron-4dVDBMAho8c) (licencia de Unsplash).
+
 **Qué no se siembra.** Aportes, escrows, hashes de transacción, evidencias y certificados. Salen del flujo real en testnet.
 
 **Orden sugerido de demo.**
