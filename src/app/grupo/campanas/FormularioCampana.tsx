@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { pesos } from "@/lib/formato";
 import { LINEAS_TEMATICAS, ODS_FUNDACION } from "@/lib/dominio/campanas";
+import { useAvisoCambios } from "@/lib/useAvisoCambios";
+import Cancelar from "@/components/Cancelar";
 
 type Inicial = { id?: string; titulo: string; descripcion: string; meta: string; presupuesto: string; lineaTematica: string; ods: string[]; entregables: string[]; hitos: { descripcion: string; monto: string }[] };
 const cop = pesos;
@@ -12,6 +14,9 @@ export default function FormularioCampana({ inicial, soloLectura, reenvio }: { i
   const [f, setF] = useState<Inicial>(inicial);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [guardado, setGuardado] = useState(false);
+  const sucio = !soloLectura && !guardado && JSON.stringify(f) !== JSON.stringify(inicial);
+  useAvisoCambios(sucio);
   const suma = f.hitos.reduce((a, h) => a + (Number(h.monto) || 0), 0);
   const pres = Number(f.presupuesto) || 0;
   const dif = pres - suma;
@@ -34,6 +39,7 @@ export default function FormularioCampana({ inicial, soloLectura, reenvio }: { i
       });
       const j = await r.json();
       if (!r.ok) { setError(j.error ?? "No se pudo guardar."); return; }
+      setGuardado(true);
       router.push("/grupo/campanas");
       router.refresh();
     } catch {
@@ -110,6 +116,7 @@ export default function FormularioCampana({ inicial, soloLectura, reenvio }: { i
         <div className="flex flex-wrap gap-3">
           <button type="button" disabled={ocupado} onClick={() => enviar(false)} className="rounded-lg border border-slate-300 px-5 py-2.5 font-medium hover:bg-slate-50 disabled:opacity-50">Guardar borrador</button>
           <button type="button" disabled={ocupado} onClick={() => enviar(true)} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">{reenvio ? "Reenviar corregida" : "Subir y enviar a revisión"}</button>
+          <Cancelar href="/grupo/campanas" sucio={sucio} />
         </div>
       )}
     </form>
